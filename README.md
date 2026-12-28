@@ -1,0 +1,23 @@
+# Food Log
+
+A shared food log for couples: log a restaurant dish, each rate it, and save the ones you both loved to make at home.
+
+**Status:** just getting started. You can sign in, log dishes (with an optional photo) that your household shares, and each rate them from 1 to 5 with a short comment.
+
+## Built with
+
+- Plain HTML, CSS and JavaScript
+- Supabase (sign-in, database and private photo storage)
+- GitHub Pages (not set up yet)
+
+## Open it
+
+Open `index.html` in your browser. There is nothing to install.
+
+## Files
+
+- `index.html`: the page
+- `styles.css`: how it looks
+- `app.js`: how it behaves
+- `supabase/migrations/`: the database tables and privacy rules
+- `CLAUDE.md`: the project brief for Claude Code

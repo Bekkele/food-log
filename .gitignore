@@ -1,0 +1,9 @@
+# Secrets: never commit these
+.env
+.env.*
+
+# Mac system files
+.DS_Store
+
+# Supabase command-line temporary files
+supabase/.temp/

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Food Log</title>
+  <link rel="stylesheet" href="styles.css">
+  <!-- "defer" runs the scripts in order, after the page has loaded -->
+  <!-- Supabase's library. "integrity" blocks the file if anyone tampers with it. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Food Log</h1>
+    <button id="sign-out" class="secondary" type="button" hidden>Sign out</button>
+  </header>
+
+  <main>
+    <h2>Good food, remembered together</h2>
+    <p>The dishes you both love will live here.</p>
+
+    <!-- Shown when you're signed out -->
+    <section id="sign-in-section" aria-labelledby="sign-in-heading" hidden>
+      <h2 id="sign-in-heading">Sign in</h2>
+
+      <form id="sign-in-form">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="username" required>
+
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+        <button type="submit">Sign in</button>
+      </form>
+
+      <p id="sign-in-message" role="status"></p>
+    </section>
+
+    <!-- Shown when you're signed in -->
+    <div id="food-log" hidden>
+      <section aria-labelledby="form-heading">
+        <h2 id="form-heading" tabindex="-1">Log a dish</h2>
+        <p>Only the dish name is required. Add as much or as little as you like.</p>
+
+        <form id="dish-form">
+          <label for="photo">Photo</label>
+          <input id="photo" name="photo" type="file" accept="image/*">
+
+          <!-- The pattern means "at least one character that isn't a space" -->
+          <label for="dish">Dish name (required)</label>
+          <input id="dish" name="dish" type="text" maxlength="100" pattern=".*\S.*" title="Enter the dish's name" autocomplete="off" required>
+
+          <label for="restaurant">Restaurant</label>
+          <input id="restaurant" name="restaurant" type="text" maxlength="100" autocomplete="off">
+
+          <label for="location">Location</label>
+          <input id="location" name="location" type="text" maxlength="100" autocomplete="off">
+
+          <label for="date">Date you ate it</label>
+          <input id="date" name="date" type="date">
+
+          <label for="price">Price (CAD)</label>
+          <input id="price" name="price" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal">
+
+          <label for="tip">Tip (CAD)</label>
+          <input id="tip" name="tip" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal">
+
+          <label for="notes">Notes</label>
+          <textarea id="notes" name="notes" rows="3" maxlength="1000"></textarea>
+
+          <button type="submit">Save dish</button>
+        </form>
+
+        <!-- Screen readers announce this message when it changes -->
+        <p id="message" role="status"></p>
+      </section>
+
+      <section aria-labelledby="list-heading">
+        <h2 id="list-heading">Your dishes</h2>
+        <!-- Decorative, so screen readers skip it. They hear the message below instead. -->
+        <p id="loader" aria-hidden="true" hidden>🍜</p>
+        <p id="list-message" role="status"></p>
+        <p id="empty-message" hidden>Nothing here yet. Log your first dish above!</p>
+        <ul id="dish-list"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

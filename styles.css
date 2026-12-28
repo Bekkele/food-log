@@ -1,0 +1,196 @@
+/* Colours and spacing used across the app. Change them here once. */
+:root {
+  --background: #fffaf5;
+  --text: #2f2a26;
+  --accent: #a63d1f;
+  --surface: #ffffff;
+  --border: #857a70;
+  --space: 1rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Mobile-first: these styles are for phones. */
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+header,
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space);
+}
+
+h1 {
+  margin: 0;
+  color: var(--accent);
+  font-size: 1.5rem;
+}
+
+h2 {
+  margin-top: 0;
+  line-height: 1.25;
+}
+
+/* A clear outline for people using a keyboard. */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+section {
+  margin-top: calc(var(--space) * 2);
+}
+
+/* Form */
+label {
+  display: block;
+  margin-top: var(--space);
+  font-weight: 600;
+}
+
+/* 1rem text stops iPhones zooming in when you tap a field. */
+input,
+textarea,
+button {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+input,
+textarea {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Stops iPhones from making the date field wider than the others. */
+input[type="date"] {
+  appearance: none;
+}
+
+button {
+  margin-top: calc(var(--space) * 1.5);
+  border: 0;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* A quieter button, for actions that aren't the main one. */
+button.secondary {
+  width: auto;
+  margin-top: var(--space);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* List of dishes */
+#dish-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#dish-list li {
+  margin-bottom: var(--space);
+  padding: var(--space);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+#dish-list h3,
+#dish-list p {
+  margin: 0;
+}
+
+/* Every photo gets the same shape, so the list looks tidy. */
+#dish-list img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: var(--space);
+  border-radius: 0.25rem;
+  object-fit: cover;
+}
+
+/* Keeps the line breaks people type in their notes. */
+#dish-list .notes {
+  margin-top: 0.5rem;
+  white-space: pre-line;
+}
+
+/* Rating buttons */
+#dish-list .rating-label {
+  margin-top: var(--space);
+  font-weight: 600;
+}
+
+.rating-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.rating-buttons button {
+  margin: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* The rating you chose */
+.rating-buttons button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+/* The "Add a comment" link. Tall enough to tap easily. */
+#dish-list summary {
+  width: fit-content;
+  padding: 0.75rem 0;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#dish-list details label {
+  margin-top: 0;
+}
+
+/* Loader: a dish that spins while your dishes load */
+#loader {
+  width: fit-content;
+  margin: var(--space) 0;
+  font-size: 3rem;
+  line-height: 1;
+  animation: spin 1.2s ease-in-out infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Some people feel unwell from motion. If they've asked for less, keep it still. */
+@media (prefers-reduced-motion: reduce) {
+  #loader {
+    animation: none;
+  }
+}

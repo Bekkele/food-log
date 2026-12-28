@@ -1,0 +1,478 @@
+// Food Log: the app's JavaScript.
+//
+// Never put secret keys in this file: anyone can read it in their browser.
+// The "publishable" key below is made to be public. Your data is protected by
+// signing in, plus the row-level security rules in supabase/migrations.
+const SUPABASE_URL = "https://kmjelvwxushqxjevqcvh.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_SWnAVwHf-Xpa_Obd5GXmhA_n4EN_DXR";
+
+const database = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+const signInSection = document.querySelector("#sign-in-section");
+const signInForm = document.querySelector("#sign-in-form");
+const signInMessage = document.querySelector("#sign-in-message");
+const signOutButton = document.querySelector("#sign-out");
+
+const foodLog = document.querySelector("#food-log");
+const formHeading = document.querySelector("#form-heading");
+const form = document.querySelector("#dish-form");
+const message = document.querySelector("#message");
+const loader = document.querySelector("#loader");
+const listMessage = document.querySelector("#list-message");
+const emptyMessage = document.querySelector("#empty-message");
+const dishList = document.querySelector("#dish-list");
+
+// Who is signed in. We use it to tell your ratings from your partner's.
+let currentUserId = null;
+
+// ---------- Signing in and out ----------
+
+function showSignIn() {
+  foodLog.hidden = true;
+  signOutButton.hidden = true;
+  signInSection.hidden = false;
+
+  // Clear the last person's dishes and messages from the page.
+  dishList.replaceChildren();
+  message.textContent = "";
+}
+
+async function showFoodLog(user) {
+  currentUserId = user.id;
+  signInSection.hidden = true;
+  signOutButton.hidden = false;
+  foodLog.hidden = false;
+  setDateToToday();
+  await showDishes();
+}
+
+signInForm.addEventListener("submit", async (event) => {
+  event.preventDefault(); // Stay on this page instead of reloading.
+
+  const button = signInForm.querySelector("button");
+  button.disabled = true; // Prevents a double tap from sending twice.
+  signInMessage.textContent = "Signing in…";
+
+  const { data, error } = await database.auth.signInWithPassword({
+    email: signInForm.elements.email.value.trim(),
+    password: signInForm.elements.password.value,
+  });
+
+  button.disabled = false;
+
+  if (error) {
+    signInMessage.textContent =
+      error.code === "invalid_credentials"
+        ? "That email and password don't match. Please try again."
+        : "We couldn't sign you in just now. Check your connection and try again.";
+    return;
+  }
+
+  signInMessage.textContent = "";
+  signInForm.reset();
+  await showFoodLog(data.user);
+  formHeading.focus(); // Moves keyboard and screen reader users to the new content.
+});
+
+signOutButton.addEventListener("click", async () => {
+  // "local" signs out this device only, not your other ones.
+  await database.auth.signOut({ scope: "local" });
+  showSignIn();
+  signInForm.elements.email.focus();
+});
+
+// ---------- Loader ----------
+
+const LOADER_DISHES = ["🍜", "🍕", "🌮", "🍣", "🥘", "🥗", "🍔", "🍛"];
+let loaderPosition = 0;
+
+// The browser tells us each time the loader finishes a full turn.
+// That's when we swap in the next dish.
+loader.addEventListener("animationiteration", () => {
+  loaderPosition = (loaderPosition + 1) % LOADER_DISHES.length;
+  loader.textContent = LOADER_DISHES[loaderPosition];
+});
+
+// ---------- Dishes ----------
+
+// Today's date as YYYY-MM-DD, in the user's own time zone.
+function getToday() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+// Start the date on today, and don't allow future dates.
+function setDateToToday() {
+  form.elements.date.value = getToday();
+  form.elements.date.max = getToday();
+}
+
+function formatPrice(price) {
+  return `$${price.toFixed(2)} CAD`;
+}
+
+// "$21.00 CAD · $4.00 CAD tip · 2026-12-20", leaving out anything that's missing.
+function describeDetails(dish) {
+  const details = [];
+  if (dish.price_cad !== null) details.push(formatPrice(dish.price_cad));
+  if (dish.tip_cad !== null) details.push(`${formatPrice(dish.tip_cad)} tip`);
+  if (dish.eaten_on) details.push(dish.eaten_on);
+  return details.join(" · ");
+}
+
+// Adds a line of text to a dish card, but only if there's something to show.
+function addLine(item, text, className = "") {
+  if (!text) return;
+  const line = document.createElement("p");
+  line.className = className;
+  line.textContent = text; // Shows what was typed as plain text, never as code.
+  item.append(line);
+}
+
+// Photos are private, so we ask Supabase for links that stop working after an hour.
+// Gives back a Map, so we can look up a photo's link by its path.
+async function getPhotoLinks(dishes) {
+  const paths = dishes.map((dish) => dish.photo_path).filter(Boolean);
+  if (paths.length === 0) return new Map();
+
+  const { data } = await database.storage.from("dish-photos").createSignedUrls(paths, 3600);
+  return new Map((data ?? []).map((photo) => [photo.path, photo.signedUrl]));
+}
+
+function addPhoto(item, dish, link) {
+  if (!dish.photo_path) return;
+
+  if (!link) {
+    addLine(item, "This photo didn't load. Refresh the page to try again.");
+    return;
+  }
+
+  const photo = document.createElement("img");
+  photo.src = link;
+  photo.alt = `Photo of ${dish.dish}`;
+  photo.loading = "lazy"; // Waits to download until you scroll near it.
+  item.append(photo);
+}
+
+async function showDishes() {
+  // Only show the loader when there are no dishes on the page yet.
+  if (dishList.children.length === 0) {
+    emptyMessage.hidden = true;
+    loader.hidden = false;
+    listMessage.textContent = "Loading your dishes…";
+  }
+
+  // Supabase only sends back dishes from your own household.
+  // Each dish arrives with its ratings (0, 1 or 2 of them) attached.
+  // Newest meal first. For the same day, the latest one logged is on top.
+  const { data: dishes, error } = await database
+    .from("dishes")
+    .select("id, dish, restaurant, location, price_cad, tip_cad, eaten_on, notes, photo_path, ratings(user_id, score, comment)")
+    .order("eaten_on", { ascending: false, nullsFirst: false }) // No date? Goes last.
+    .order("created_at", { ascending: false });
+
+  const photoLinks = error ? new Map() : await getPhotoLinks(dishes);
+
+  loader.hidden = true;
+
+  if (error) {
+    listMessage.textContent = "We couldn't load your dishes. Refresh the page to try again.";
+    return;
+  }
+
+  listMessage.textContent = "";
+  emptyMessage.hidden = dishes.length > 0;
+  dishList.replaceChildren();
+
+  for (const dish of dishes) {
+    const item = document.createElement("li");
+    const name = document.createElement("h3");
+    name.textContent = dish.dish;
+
+    addPhoto(item, dish, photoLinks.get(dish.photo_path));
+    item.append(name);
+    addLine(item, [dish.restaurant, dish.location].filter(Boolean).join(", "));
+    addLine(item, describeDetails(dish));
+    addLine(item, dish.notes, "notes");
+    item.append(createRating(dish));
+    dishList.append(item);
+  }
+}
+
+// ---------- Ratings ----------
+
+function describeRating(rating) {
+  if (!rating) return "not rated yet";
+  if (!rating.comment) return `${rating.score} out of 5`;
+  return `${rating.score} out of 5. “${rating.comment}”`;
+}
+
+// Builds the rating part of one dish: five buttons, both ratings, and your comment.
+function createRating(dish) {
+  let myRating = dish.ratings.find((rating) => rating.user_id === currentUserId);
+  const partnerRating = dish.ratings.find((rating) => rating.user_id !== currentUserId);
+  let isSaving = false;
+
+  const container = document.createElement("div");
+  const label = document.createElement("p");
+  const buttons = document.createElement("div");
+  const mine = document.createElement("p");
+  const partners = document.createElement("p");
+  const status = document.createElement("p");
+
+  label.className = "rating-label";
+  label.textContent = "Your rating, from 1 (not for me) to 5 (loved it)";
+
+  // Tells screen readers that these buttons belong together, and to which dish.
+  buttons.className = "rating-buttons";
+  buttons.setAttribute("role", "group");
+  buttons.setAttribute("aria-label", `Your rating for ${dish.dish}`);
+
+  partners.textContent = `Your partner: ${describeRating(partnerRating)}`;
+
+  // Screen readers announce this line when it changes.
+  status.setAttribute("role", "status");
+
+  // <details> is the browser's own open-and-close element. It works with a keyboard.
+  const commentArea = document.createElement("details");
+  const commentToggle = document.createElement("summary");
+  const commentForm = document.createElement("form");
+  const commentLabel = document.createElement("label");
+  const commentInput = document.createElement("input");
+  const commentButton = document.createElement("button");
+
+  commentInput.id = `comment-${dish.id}`;
+  commentInput.type = "text";
+  commentInput.maxLength = 200;
+  commentInput.autocomplete = "off";
+  commentInput.value = myRating?.comment ?? "";
+  commentLabel.htmlFor = commentInput.id;
+  commentLabel.textContent = `Your comment on ${dish.dish}`;
+  commentButton.type = "submit";
+  commentButton.className = "secondary";
+  commentButton.textContent = "Save comment";
+
+  commentForm.append(commentLabel, commentInput, commentButton);
+  commentArea.append(commentToggle, commentForm);
+
+  function showRating() {
+    for (const button of buttons.children) {
+      const isChosen = myRating !== undefined && Number(button.textContent) === myRating.score;
+      button.setAttribute("aria-pressed", isChosen);
+    }
+    mine.textContent = `You: ${describeRating(myRating)}`;
+
+    // A comment goes with a rating, so you rate the dish first.
+    commentArea.hidden = !myRating;
+    commentToggle.textContent = myRating?.comment ? "Edit your comment" : "Add a comment";
+  }
+
+  async function saveRating(score) {
+    if (isSaving) return; // Wait for the last tap to finish saving.
+    isSaving = true;
+    status.textContent = "Saving…";
+
+    // "Upsert" adds your rating, or updates it if you already have one.
+    const { error } = await database
+      .from("ratings")
+      .upsert({ dish_id: dish.id, score }, { onConflict: "dish_id,user_id" });
+
+    isSaving = false;
+
+    if (error) {
+      status.textContent = "That rating didn't save. Check your connection and try again.";
+      return;
+    }
+
+    myRating = { ...myRating, score }; // Keeps your comment and changes the score.
+    status.textContent = "Rating saved.";
+    showRating();
+  }
+
+  commentForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (isSaving) return;
+    isSaving = true;
+    status.textContent = "Saving…";
+
+    // Saving an empty box removes your comment.
+    const comment = commentInput.value.trim() || null;
+    const { error } = await database
+      .from("ratings")
+      .update({ comment })
+      .eq("dish_id", dish.id)
+      .eq("user_id", currentUserId);
+
+    isSaving = false;
+
+    if (error) {
+      status.textContent = "That comment didn't save. It's still in the box, so check your connection and try again.";
+      return;
+    }
+
+    myRating = { ...myRating, comment };
+    status.textContent = comment ? "Comment saved." : "Comment removed.";
+    showRating();
+    commentArea.open = false;
+    commentToggle.focus(); // The form just closed, so keep keyboard users in place.
+  });
+
+  for (let score = 1; score <= 5; score++) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = score;
+    button.setAttribute("aria-label", `${score} out of 5`);
+    button.addEventListener("click", () => saveRating(score));
+    buttons.append(button);
+  }
+
+  showRating();
+  container.append(label, buttons, mine, partners, commentArea, status);
+  return container;
+}
+
+// ---------- Photos ----------
+
+const LONGEST_SIDE = 1600; // In pixels. Sharp on a phone, but quick to upload.
+
+// Phone photos are huge, so we redraw them smaller before uploading.
+// Redrawing also drops hidden details, like the GPS spot where it was taken.
+async function shrinkPhoto(file) {
+  const original = await createImageBitmap(file);
+  const scale = Math.min(1, LONGEST_SIDE / Math.max(original.width, original.height));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(original.width * scale);
+  canvas.height = Math.round(original.height * scale);
+
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "white"; // JPEGs can't be see-through, so use a white background.
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.drawImage(original, 0, 0, canvas.width, canvas.height);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (smallPhoto) => (smallPhoto ? resolve(smallPhoto) : reject(new Error("No photo made"))),
+      "image/jpeg",
+      0.8
+    );
+  });
+}
+
+// Remembers the last upload, so trying again doesn't send the same photo twice.
+let lastUpload = { file: null, path: null };
+
+// Uploads the photo to your household's private folder and gives back its path.
+// If something goes wrong, it throws an error with a message we can show.
+async function uploadPhoto(file) {
+  if (lastUpload.file === file) return lastUpload.path;
+
+  let smallPhoto;
+  try {
+    smallPhoto = await shrinkPhoto(file);
+  } catch {
+    throw new Error("We couldn't open that photo. Try a JPEG or PNG, or save without a photo.");
+  }
+
+  const { data: household, error: householdError } = await database
+    .from("households")
+    .select("id")
+    .maybeSingle();
+
+  if (householdError) {
+    throw new Error("Your photo didn't upload. Check your connection and try again.");
+  }
+  if (!household) {
+    throw new Error("This account isn't linked to a household yet, so the dish wasn't saved.");
+  }
+
+  const path = `${household.id}/${crypto.randomUUID()}.jpg`;
+  const { error } = await database.storage
+    .from("dish-photos")
+    .upload(path, smallPhoto, { contentType: "image/jpeg" });
+
+  if (error) {
+    throw new Error("Your photo didn't upload. Check your connection and try again.");
+  }
+
+  lastUpload = { file, path };
+  return path;
+}
+
+// ---------- Saving a new dish ----------
+
+// Empty boxes are saved as null, which means "not filled in".
+// That keeps a missing price different from a price of $0.
+function getText(field) {
+  return field.value.trim() || null;
+}
+
+function getNumber(field) {
+  return field.value === "" ? null : Number(field.value);
+}
+
+// This only runs once the browser has checked the dish name and numbers.
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const fields = form.elements;
+  const newDish = {
+    dish: getText(fields.dish),
+    restaurant: getText(fields.restaurant),
+    location: getText(fields.location),
+    eaten_on: getText(fields.date),
+    price_cad: getNumber(fields.price),
+    tip_cad: getNumber(fields.tip),
+    notes: getText(fields.notes),
+  };
+  const photo = fields.photo.files[0];
+
+  const button = form.querySelector("button");
+  button.disabled = true;
+  message.textContent = "Saving…";
+
+  try {
+    if (photo) newDish.photo_path = await uploadPhoto(photo);
+  } catch (error) {
+    message.textContent = error.message;
+    button.disabled = false;
+    return;
+  }
+
+  // The database adds your household and your user ID by itself.
+  const { error } = await database.from("dishes").insert(newDish);
+
+  button.disabled = false;
+
+  if (error) {
+    // 42501 is the database's code for "you're not allowed to do that".
+    message.textContent =
+      error.code === "42501"
+        ? "This account isn't linked to a household yet, so the dish wasn't saved."
+        : "That didn't save. What you typed is still here, so check your connection and try again.";
+    return;
+  }
+
+  form.reset();
+  setDateToToday();
+  lastUpload = { file: null, path: null };
+  message.textContent = `Saved! ${newDish.dish} is in your log.`;
+  await showDishes();
+});
+
+// ---------- Start ----------
+
+// Supabase remembers you on this device, so you don't sign in every time.
+async function start() {
+  const { data } = await database.auth.getSession();
+
+  if (data.session) {
+    await showFoodLog(data.session.user);
+  } else {
+    showSignIn();
+  }
+}
+
+start();
