@@ -97,14 +97,16 @@ button.secondary {
   color: var(--text);
 }
 
-/* List of dishes */
+/* The two lists of dish cards */
+#home-list,
 #dish-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-#dish-list li {
+#home-list > li,
+#dish-list > li {
   margin-bottom: var(--space);
   padding: var(--space);
   border: 1px solid var(--border);
@@ -113,6 +115,8 @@ button.secondary {
   overflow-wrap: anywhere;
 }
 
+#home-list h3,
+#home-list p,
 #dish-list h3,
 #dish-list p {
   margin: 0;
@@ -160,8 +164,8 @@ button.secondary {
   color: var(--surface);
 }
 
-/* The "Add a comment" link. Tall enough to tap easily. */
-#dish-list summary {
+/* Links that open and close, like "Add a comment". Tall enough to tap easily. */
+summary {
   width: fit-content;
   padding: 0.75rem 0;
   color: var(--accent);
@@ -174,16 +178,15 @@ button.secondary {
 }
 
 /* Make it at home */
-#home-list {
-  margin: 0;
-  padding-left: 1.25rem;
-}
-
 #home-list a {
   display: inline-block;
   padding: 0.5rem 0;
   color: var(--accent);
-  overflow-wrap: anywhere;
+}
+
+#home-list details ul {
+  margin: 0;
+  padding-left: 1.25rem;
 }
 
 #dish-list .suggestion {

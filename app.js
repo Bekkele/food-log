@@ -174,7 +174,7 @@ async function showDishes() {
   // Newest meal first. For the same day, the latest one logged is on top.
   const { data: dishes, error } = await database
     .from("dishes")
-    .select("id, dish, restaurant, location, price_cad, tip_cad, eaten_on, notes, photo_path, ratings(user_id, score, comment), saved_dishes(created_at)")
+    .select("id, dish, restaurant, location, price_cad, tip_cad, eaten_on, notes, photo_path, recipe_url, ingredients, ratings(user_id, score, comment), saved_dishes(created_at)")
     .order("eaten_on", { ascending: false, nullsFirst: false }) // No date? Goes last.
     .order("created_at", { ascending: false });
 
@@ -361,16 +361,150 @@ function showHomeList(dishes) {
 
   homeSection.hidden = false;
   homeEmpty.hidden = savedDishes.length > 0;
-  homeList.replaceChildren();
 
+  // Each dish keeps the same card, so a recipe you're halfway through typing
+  // isn't lost when the list changes.
   for (const dish of savedDishes) {
-    const item = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = `#dish-${dish.id}`; // Jumps down to the full card.
-    link.textContent = dish.restaurant ? `${dish.dish} from ${dish.restaurant}` : dish.dish;
-    item.append(link);
-    homeList.append(item);
+    dish.homeCard ??= createHomeCard(dish);
   }
+  homeList.replaceChildren(...savedDishes.map((dish) => dish.homeCard));
+}
+
+// Tidies pasted ingredients: one per line, with no blank lines or extra spaces.
+function tidyIngredients(text) {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+// Builds one dish on the "Make it at home" list, with its recipe.
+function createHomeCard(dish) {
+  const card = document.createElement("li");
+
+  // The name jumps down to the full card in "Your dishes".
+  const heading = document.createElement("h3");
+  const dishLink = document.createElement("a");
+  dishLink.href = `#dish-${dish.id}`;
+  dishLink.textContent = dish.restaurant ? `${dish.dish} from ${dish.restaurant}` : dish.dish;
+  heading.append(dishLink);
+
+  const recipeLine = document.createElement("p");
+  const recipeLink = document.createElement("a");
+  recipeLink.target = "_blank";
+  recipeLink.rel = "noopener noreferrer"; // The recipe site can't see or control this page.
+  recipeLink.textContent = "Open the recipe (new tab)";
+  recipeLine.append(recipeLink);
+
+  const ingredientsArea = document.createElement("details");
+  const ingredientsToggle = document.createElement("summary");
+  const ingredientsList = document.createElement("ul");
+  ingredientsArea.append(ingredientsToggle, ingredientsList);
+
+  const copyButton = document.createElement("button");
+  copyButton.type = "button";
+  copyButton.className = "secondary";
+  copyButton.textContent = "Copy ingredients";
+  copyButton.setAttribute("aria-label", `Copy ingredients: ${dish.dish}`);
+
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+
+  // The form for adding or changing the recipe.
+  const editArea = document.createElement("details");
+  const editToggle = document.createElement("summary");
+  const editForm = document.createElement("form");
+  const urlLabel = document.createElement("label");
+  const urlInput = document.createElement("input");
+  const ingredientsLabel = document.createElement("label");
+  const ingredientsInput = document.createElement("textarea");
+  const saveButton = document.createElement("button");
+
+  urlInput.id = `recipe-link-${dish.id}`;
+  urlInput.type = "url";
+  urlInput.pattern = "[Hh][Tt][Tt][Pp][Ss]?://.+";
+  urlInput.title = "Paste the full link, starting with https://";
+  urlInput.maxLength = 2000;
+  urlInput.autocomplete = "off";
+  urlInput.value = dish.recipe_url ?? "";
+  urlLabel.htmlFor = urlInput.id;
+  urlLabel.textContent = "Recipe link";
+
+  ingredientsInput.id = `ingredients-${dish.id}`;
+  ingredientsInput.rows = 6;
+  ingredientsInput.maxLength = 5000;
+  ingredientsInput.value = dish.ingredients ?? "";
+  ingredientsLabel.htmlFor = ingredientsInput.id;
+  ingredientsLabel.textContent = "Ingredients, one per line";
+
+  saveButton.type = "submit";
+  saveButton.className = "secondary";
+  saveButton.textContent = "Save recipe";
+
+  editForm.append(urlLabel, urlInput, ingredientsLabel, ingredientsInput, saveButton);
+  editArea.append(editToggle, editForm);
+
+  function showRecipe() {
+    const ingredients = dish.ingredients ? dish.ingredients.split("\n") : [];
+
+    recipeLine.hidden = !dish.recipe_url;
+    if (dish.recipe_url) recipeLink.href = dish.recipe_url;
+
+    ingredientsArea.hidden = ingredients.length === 0;
+    copyButton.hidden = ingredients.length === 0;
+    ingredientsToggle.textContent = `Ingredients (${ingredients.length})`;
+    ingredientsList.replaceChildren(
+      ...ingredients.map((ingredient) => {
+        const line = document.createElement("li");
+        line.textContent = ingredient;
+        return line;
+      })
+    );
+
+    editToggle.textContent = dish.recipe_url || dish.ingredients ? "Edit the recipe" : "Add a recipe";
+  }
+
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(dish.ingredients);
+      status.textContent = "Copied. Paste it into your notes app.";
+    } catch {
+      ingredientsArea.open = true;
+      status.textContent = "Copying didn't work. You can select the ingredients above and copy them.";
+    }
+  });
+
+  editForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    saveButton.disabled = true;
+    status.textContent = "Saving…";
+
+    // Empty boxes are saved as null, so clearing one removes it.
+    const recipe = {
+      recipe_url: getText(urlInput),
+      ingredients: tidyIngredients(ingredientsInput.value) || null,
+    };
+    const { error } = await database.from("dishes").update(recipe).eq("id", dish.id);
+
+    saveButton.disabled = false;
+
+    if (error) {
+      status.textContent = "That recipe didn't save. It's still in the boxes, so check your connection and try again.";
+      return;
+    }
+
+    Object.assign(dish, recipe); // Updates our copy of the dish to match.
+    ingredientsInput.value = recipe.ingredients ?? "";
+    status.textContent = "Recipe saved.";
+    showRecipe();
+    editArea.open = false;
+    editToggle.focus(); // The form just closed, so keep keyboard users in place.
+  });
+
+  showRecipe();
+  card.append(heading, recipeLine, ingredientsArea, copyButton, editArea, status);
+  return card;
 }
 
 // Builds the button that adds a dish to the list or takes it off,
