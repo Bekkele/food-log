@@ -20,6 +20,9 @@ const message = document.querySelector("#message");
 const loader = document.querySelector("#loader");
 const listMessage = document.querySelector("#list-message");
 const emptyMessage = document.querySelector("#empty-message");
+const homeSection = document.querySelector("#home-section");
+const homeEmpty = document.querySelector("#home-empty");
+const homeList = document.querySelector("#home-list");
 const dishList = document.querySelector("#dish-list");
 
 // Who is signed in. We use it to tell your ratings from your partner's.
@@ -34,6 +37,8 @@ function showSignIn() {
 
   // Clear the last person's dishes and messages from the page.
   dishList.replaceChildren();
+  homeList.replaceChildren();
+  homeSection.hidden = true;
   message.textContent = "";
 }
 
@@ -169,7 +174,7 @@ async function showDishes() {
   // Newest meal first. For the same day, the latest one logged is on top.
   const { data: dishes, error } = await database
     .from("dishes")
-    .select("id, dish, restaurant, location, price_cad, tip_cad, eaten_on, notes, photo_path, ratings(user_id, score, comment)")
+    .select("id, dish, restaurant, location, price_cad, tip_cad, eaten_on, notes, photo_path, ratings(user_id, score, comment), saved_dishes(created_at)")
     .order("eaten_on", { ascending: false, nullsFirst: false }) // No date? Goes last.
     .order("created_at", { ascending: false });
 
@@ -185,9 +190,11 @@ async function showDishes() {
   listMessage.textContent = "";
   emptyMessage.hidden = dishes.length > 0;
   dishList.replaceChildren();
+  showHomeList(dishes);
 
   for (const dish of dishes) {
     const item = document.createElement("li");
+    item.id = `dish-${dish.id}`; // Lets the "Make it at home" list link to this card.
     const name = document.createElement("h3");
     name.textContent = dish.dish;
 
@@ -196,7 +203,10 @@ async function showDishes() {
     addLine(item, [dish.restaurant, dish.location].filter(Boolean).join(", "));
     addLine(item, describeDetails(dish));
     addLine(item, dish.notes, "notes");
-    item.append(createRating(dish));
+
+    // When your rating changes, check again whether to suggest making it at home.
+    const homeChoice = createHomeChoice(dish, () => showHomeList(dishes));
+    item.append(createRating(dish, homeChoice.update), homeChoice.element);
     dishList.append(item);
   }
 }
@@ -210,7 +220,7 @@ function describeRating(rating) {
 }
 
 // Builds the rating part of one dish: five buttons, both ratings, and your comment.
-function createRating(dish) {
+function createRating(dish, onRatingChange) {
   let myRating = dish.ratings.find((rating) => rating.user_id === currentUserId);
   const partnerRating = dish.ratings.find((rating) => rating.user_id !== currentUserId);
   let isSaving = false;
@@ -287,8 +297,10 @@ function createRating(dish) {
     }
 
     myRating = { ...myRating, score }; // Keeps your comment and changes the score.
+    dish.ratings = partnerRating ? [myRating, partnerRating] : [myRating];
     status.textContent = "Rating saved.";
     showRating();
+    onRatingChange();
   }
 
   commentForm.addEventListener("submit", async (event) => {
@@ -331,6 +343,89 @@ function createRating(dish) {
   showRating();
   container.append(label, buttons, mine, partners, commentArea, status);
   return container;
+}
+
+// ---------- Make it at home ----------
+
+const LOVED_IT = 4; // A rating of 4 or 5 counts as loving a dish.
+
+function bothLovedIt(dish) {
+  return dish.ratings.length === 2 && dish.ratings.every((rating) => rating.score >= LOVED_IT);
+}
+
+// Shows the dishes you've saved, with the newest at the top.
+function showHomeList(dishes) {
+  const savedDishes = dishes
+    .filter((dish) => dish.saved_dishes)
+    .sort((a, b) => b.saved_dishes.created_at.localeCompare(a.saved_dishes.created_at));
+
+  homeSection.hidden = false;
+  homeEmpty.hidden = savedDishes.length > 0;
+  homeList.replaceChildren();
+
+  for (const dish of savedDishes) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = `#dish-${dish.id}`; // Jumps down to the full card.
+    link.textContent = dish.restaurant ? `${dish.dish} from ${dish.restaurant}` : dish.dish;
+    item.append(link);
+    homeList.append(item);
+  }
+}
+
+// Builds the button that adds a dish to the list or takes it off,
+// plus the suggestion that appears when you both loved it.
+function createHomeChoice(dish, onListChange) {
+  const element = document.createElement("div");
+  const suggestion = document.createElement("p");
+  const button = document.createElement("button");
+  const status = document.createElement("p");
+  let isSaving = false;
+
+  suggestion.className = "suggestion";
+  suggestion.setAttribute("role", "status"); // Announced when it appears.
+  status.setAttribute("role", "status");
+  button.type = "button";
+  button.className = "secondary";
+
+  function update() {
+    const isSaved = Boolean(dish.saved_dishes);
+    suggestion.textContent =
+      !isSaved && bothLovedIt(dish) ? "You both loved this one. Want to make it at home?" : "";
+    button.textContent = isSaved ? "Take off the home list" : "Make it at home";
+    // Adds the dish name for screen readers, since every card has this button.
+    button.setAttribute("aria-label", `${button.textContent}: ${dish.dish}`);
+  }
+
+  button.addEventListener("click", async () => {
+    if (isSaving) return;
+    isSaving = true;
+    status.textContent = "Saving…";
+
+    const isSaved = Boolean(dish.saved_dishes);
+    const table = database.from("saved_dishes");
+
+    // ignoreDuplicates: if your partner saved it a moment ago, that's fine too.
+    const { error } = isSaved
+      ? await table.delete().eq("dish_id", dish.id)
+      : await table.upsert({ dish_id: dish.id }, { onConflict: "dish_id", ignoreDuplicates: true });
+
+    isSaving = false;
+
+    if (error) {
+      status.textContent = "That didn't save. Check your connection and try again.";
+      return;
+    }
+
+    dish.saved_dishes = isSaved ? null : { created_at: new Date().toISOString() };
+    status.textContent = isSaved ? "Taken off your list." : "Added to your make it at home list.";
+    update();
+    onListChange();
+  });
+
+  update();
+  element.append(suggestion, button, status);
+  return { element, update };
 }
 
 // ---------- Photos ----------

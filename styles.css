@@ -173,6 +173,24 @@ button.secondary {
   margin-top: 0;
 }
 
+/* Make it at home */
+#home-list {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+#home-list a {
+  display: inline-block;
+  padding: 0.5rem 0;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+#dish-list .suggestion {
+  color: var(--accent);
+  font-weight: 600;
+}
+
 /* Loader: a dish that spins while your dishes load */
 #loader {
   width: fit-content;

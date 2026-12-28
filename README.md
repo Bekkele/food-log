@@ -2,13 +2,13 @@
 
 A shared food log for couples: log a restaurant dish, each rate it, and save the ones you both loved to make at home.
 
-**Status:** just getting started. You can sign in, log dishes (with an optional photo) that your household shares, and each rate them from 1 to 5 with a short comment.
+**Status:** just getting started. You can sign in, log dishes (with an optional photo) that your household shares, and each rate them from 1 to 5 with a short comment. Dishes you want to cook go on a shared "Make it at home" list.
 
 ## Built with
 
 - Plain HTML, CSS and JavaScript
 - Supabase (sign-in, database and private photo storage)
-- GitHub Pages (not set up yet)
+- GitHub Pages: https://bekkele.github.io/food-log/
 
 ## Open it
 
