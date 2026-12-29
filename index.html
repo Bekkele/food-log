@@ -39,13 +39,47 @@
 
     <!-- Shown when you're signed in -->
     <div id="food-log" hidden>
-      <!-- Switches between the two screens. Hidden until your dishes load. -->
+      <!-- Decorative, so screen readers skip it. They hear the message below instead. -->
+      <p id="loader" aria-hidden="true" hidden>🍜</p>
+      <p id="list-message" role="status"></p>
+
+      <!-- Switches between the screens. Hidden until your dishes load. -->
       <nav id="screens" aria-label="Screens" hidden>
-        <button id="show-log" type="button" aria-current="page">Log</button>
+        <button id="show-journal" type="button">Journal</button>
+        <button id="show-log" type="button">Log</button>
         <button id="show-cookbook" type="button">Cookbook</button>
       </nav>
 
-      <div id="log-screen">
+      <section id="journal-screen" aria-labelledby="month-heading" hidden>
+        <div class="month-bar">
+          <button id="previous-month" type="button" aria-label="Previous month">‹</button>
+          <h2 id="month-heading" tabindex="-1" aria-live="polite"></h2>
+          <button id="next-month" type="button" aria-label="Next month">›</button>
+        </div>
+
+        <!-- app.js fills in the days -->
+        <table id="calendar" aria-labelledby="month-heading">
+          <thead>
+            <tr>
+              <th scope="col" aria-label="Sunday">Su</th>
+              <th scope="col" aria-label="Monday">Mo</th>
+              <th scope="col" aria-label="Tuesday">Tu</th>
+              <th scope="col" aria-label="Wednesday">We</th>
+              <th scope="col" aria-label="Thursday">Th</th>
+              <th scope="col" aria-label="Friday">Fr</th>
+              <th scope="col" aria-label="Saturday">Sa</th>
+            </tr>
+          </thead>
+          <tbody id="calendar-days"></tbody>
+        </table>
+
+        <!-- The day you tapped: buttons to pick a dish if there's more than one, then the dish -->
+        <div id="day-dishes" role="group" aria-label="Dishes that day" hidden></div>
+        <div id="day-details" aria-live="polite"></div>
+        <button id="log-first-dish" type="button" hidden>Log your first dish</button>
+      </section>
+
+      <div id="log-screen" hidden>
         <section aria-labelledby="form-heading">
           <h2 id="form-heading" tabindex="-1">Log a dish</h2>
           <p>Only the dish name is required. Add as much or as little as you like.</p>
@@ -94,9 +128,6 @@
 
         <section aria-labelledby="list-heading">
           <h2 id="list-heading">Your dishes</h2>
-          <!-- Decorative, so screen readers skip it. They hear the message below instead. -->
-          <p id="loader" aria-hidden="true" hidden>🍜</p>
-          <p id="list-message" role="status"></p>
           <p id="empty-message" hidden>Nothing here yet. Log your first dish above!</p>
           <ul id="dish-list"></ul>
         </section>

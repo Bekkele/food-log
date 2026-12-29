@@ -26,8 +26,17 @@ const homeList = document.querySelector("#home-list");
 const dishList = document.querySelector("#dish-list");
 
 const screens = document.querySelector("#screens");
+const showJournalButton = document.querySelector("#show-journal");
 const showLogButton = document.querySelector("#show-log");
 const showCookbookButton = document.querySelector("#show-cookbook");
+const journalScreen = document.querySelector("#journal-screen");
+const monthHeading = document.querySelector("#month-heading");
+const previousMonthButton = document.querySelector("#previous-month");
+const nextMonthButton = document.querySelector("#next-month");
+const calendarDays = document.querySelector("#calendar-days");
+const dayDishes = document.querySelector("#day-dishes");
+const dayDetails = document.querySelector("#day-details");
+const logFirstDishButton = document.querySelector("#log-first-dish");
 const logScreen = document.querySelector("#log-screen");
 const cookbookScreen = document.querySelector("#cookbook-screen");
 const cookbookMessage = document.querySelector("#cookbook-message");
@@ -37,7 +46,7 @@ const makeAgainFilter = document.querySelector("#make-again-filter");
 // Who is signed in. We use it to tell your ratings from your partner's.
 let currentUserId = null;
 
-// Your household's dishes, kept here so the Cookbook can use them too.
+// Your household's dishes, kept here so the Journal and Cookbook can use them too.
 let allDishes = [];
 
 // ---------- Signing in and out ----------
@@ -53,11 +62,15 @@ function showSignIn() {
   homeSection.hidden = true;
   message.textContent = "";
   allDishes = [];
+  calendarDays.replaceChildren();
+  dayDishes.replaceChildren();
+  dayDetails.replaceChildren();
   cookbookList.replaceChildren();
   cookbookMessage.textContent = "";
   makeAgainFilter.checked = false;
+  listMessage.textContent = "";
   screens.hidden = true;
-  showScreen("log");
+  showScreen(null);
 }
 
 async function showFoodLog(user) {
@@ -94,7 +107,7 @@ signInForm.addEventListener("submit", async (event) => {
   signInMessage.textContent = "";
   signInForm.reset();
   await showFoodLog(data.user);
-  formHeading.focus(); // Moves keyboard and screen reader users to the new content.
+  monthHeading.focus(); // Moves keyboard and screen reader users to the new content.
 });
 
 signOutButton.addEventListener("click", async () => {
@@ -227,7 +240,14 @@ async function showDishes() {
     for (const meal of dish.home_meals) meal.photoLink = photoLinks.get(meal.photo_path);
   }
   allDishes = dishes;
-  screens.hidden = false;
+
+  // The first time your dishes load, open the Journal on this month.
+  if (screens.hidden) {
+    screens.hidden = false;
+    journalMonth = getToday().slice(0, 7);
+    showScreen("journal");
+  }
+  showJournal();
   showHomeList(dishes);
 
   for (const dish of dishes) {
@@ -377,6 +397,7 @@ function createRating(item, name, table, idColumn, onRatingChange) {
     }
 
     myRating = { ...myRating, comment };
+    item.ratings = partnerRating ? [myRating, partnerRating] : [myRating]; // So the Journal shows it too.
     status.textContent = comment ? "Comment saved." : "Comment removed.";
     showRating();
     commentArea.open = false;
@@ -875,18 +896,229 @@ function createHomeChoice(dish, onListChange) {
   return { element, update };
 }
 
-// ---------- Cookbook ----------
+// ---------- Screens ----------
 
-// Shows one screen and hides the other. "screen" is "log" or "cookbook".
-function showScreen(screen) {
-  const isCookbook = screen === "cookbook";
-  logScreen.hidden = isCookbook;
-  cookbookScreen.hidden = !isCookbook;
+// Shows one screen and hides the others.
+// "name" is "journal", "log" or "cookbook", or null to hide them all.
+function showScreen(name) {
+  journalScreen.hidden = name !== "journal";
+  logScreen.hidden = name !== "log";
+  cookbookScreen.hidden = name !== "cookbook";
 
   // Tells screen readers which screen you're on. The styles use it too.
-  showLogButton.setAttribute("aria-current", isCookbook ? "false" : "page");
-  showCookbookButton.setAttribute("aria-current", isCookbook ? "page" : "false");
+  showJournalButton.setAttribute("aria-current", name === "journal" ? "page" : "false");
+  showLogButton.setAttribute("aria-current", name === "log" ? "page" : "false");
+  showCookbookButton.setAttribute("aria-current", name === "cookbook" ? "page" : "false");
 }
+
+showJournalButton.addEventListener("click", () => {
+  showJournal(); // Rebuilt each time, so it includes anything you've just added.
+  showScreen("journal");
+});
+
+showLogButton.addEventListener("click", () => showScreen("log"));
+
+showCookbookButton.addEventListener("click", () => {
+  showCookbook();
+  showScreen("cookbook");
+});
+
+// ---------- Journal ----------
+
+let journalMonth = getToday().slice(0, 7); // The month on screen, like "2026-12".
+
+// Lists everything you ate in one month: dishes eaten out, and each time you cooked.
+// Meals without a date can't go on a calendar, so they're left out.
+function getMonthEntries() {
+  const entries = [];
+  for (const dish of allDishes) {
+    const place = [dish.restaurant, dish.location].filter(Boolean).join(", ") || "Eaten out";
+    entries.push({ date: dish.eaten_on, name: dish.dish, place, icon: "🍽️", item: dish });
+
+    for (const meal of dish.home_meals) {
+      entries.push({ date: meal.made_on, name: dish.dish, place: "Made at home", icon: "🍳", item: meal });
+    }
+  }
+  return entries.filter((entry) => entry.date?.startsWith(journalMonth));
+}
+
+// "2026-12" becomes "December 2026".
+function formatMonth(month) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  // JavaScript counts months from 0, so December is 11.
+  return new Date(year, monthNumber - 1, 1).toLocaleDateString("en-CA", { month: "long", year: "numeric" });
+}
+
+// Draws the month, then opens the latest day you ate something.
+function showJournal() {
+  const [year, monthNumber] = journalMonth.split("-").map(Number);
+  const blankDays = new Date(year, monthNumber - 1, 1).getDay(); // Sunday is 0.
+  const daysInMonth = new Date(year, monthNumber, 0).getDate(); // Day 0 means "the last day of the month before".
+  const entries = getMonthEntries();
+
+  monthHeading.textContent = formatMonth(journalMonth);
+  nextMonthButton.disabled = journalMonth >= getToday().slice(0, 7); // Nothing to see in the future.
+
+  // Start with empty boxes, so the 1st lands under the right weekday.
+  const cells = [];
+  for (let blank = 0; blank < blankDays; blank++) cells.push(document.createElement("td"));
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = `${journalMonth}-${String(day).padStart(2, "0")}`;
+    cells.push(createCalendarDay(day, date, entries.filter((entry) => entry.date === date)));
+  }
+  while (cells.length % 7 !== 0) cells.push(document.createElement("td"));
+
+  // Split the boxes into weeks of seven.
+  calendarDays.replaceChildren();
+  for (let start = 0; start < cells.length; start += 7) {
+    const week = document.createElement("tr");
+    week.append(...cells.slice(start, start + 7));
+    calendarDays.append(week);
+  }
+
+  const latestDate = entries.map((entry) => entry.date).sort().at(-1);
+  if (latestDate) {
+    showDay(latestDate, entries.filter((entry) => entry.date === latestDate));
+  } else {
+    showEmptyMonth();
+  }
+}
+
+// Builds one box on the calendar. Days you ate something are buttons.
+function createCalendarDay(day, date, entries) {
+  const cell = document.createElement("td");
+  const number = document.createElement("span");
+  number.className = "day-number";
+  number.textContent = day;
+  if (date === getToday()) cell.setAttribute("aria-current", "date");
+
+  if (entries.length === 0) {
+    cell.append(number);
+    return cell;
+  }
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.date = date;
+  button.setAttribute("aria-pressed", "false");
+
+  // What screen readers say, like "19, 2 dishes: Ramen, Tacos".
+  const names = entries.map((entry) => entry.name).join(", ");
+  button.setAttribute(
+    "aria-label",
+    entries.length === 1 ? `${day}: ${names}` : `${day}, ${entries.length} dishes: ${names}`
+  );
+
+  // Use the first dish with a photo. No photos that day? Show a little picture instead.
+  const withPhoto = entries.find((entry) => entry.item.photoLink);
+  if (withPhoto) {
+    const photo = document.createElement("img");
+    photo.src = withPhoto.item.photoLink;
+    photo.alt = ""; // The button's label already says what it is.
+    button.append(photo);
+  } else {
+    const icon = document.createElement("span");
+    icon.className = "day-icon";
+    icon.textContent = entries[0].icon;
+    button.append(icon);
+  }
+  button.append(number);
+
+  if (entries.length > 1) {
+    const count = document.createElement("span");
+    count.className = "day-count";
+    count.textContent = `×${entries.length}`;
+    button.append(count);
+  }
+
+  button.addEventListener("click", () => showDay(date, entries));
+  cell.append(button);
+  return cell;
+}
+
+// Shows a day under the calendar. With more than one dish, it adds a button for each.
+function showDay(date, entries) {
+  for (const button of calendarDays.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", button.dataset.date === date);
+  }
+  logFirstDishButton.hidden = true;
+  dayDishes.hidden = entries.length === 1;
+
+  function pick(chosen) {
+    entries.forEach((entry, index) => {
+      dayDishes.children[index].setAttribute("aria-pressed", entry === chosen);
+    });
+    showEntry(chosen);
+  }
+
+  dayDishes.replaceChildren(
+    ...entries.map((entry) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = `${entry.icon} ${entry.name}`;
+      // The same dish can be there twice, so say where you had it too.
+      button.setAttribute("aria-label", `${entry.name}, ${entry.place}`);
+      button.addEventListener("click", () => pick(entry));
+      return button;
+    })
+  );
+  pick(entries[0]);
+}
+
+// Shows one dish: its photo, name, place and both ratings.
+function showEntry(entry) {
+  const { item, name, place, date } = entry;
+  dayDetails.replaceChildren();
+
+  addPhoto(dayDetails, item.photo_path, item.photoLink, `Photo of ${name}`);
+  const heading = document.createElement("h3");
+  heading.textContent = name;
+  dayDetails.append(heading);
+  addLine(dayDetails, `${place} · ${date}`);
+  addLine(dayDetails, `You: ${describeRating(getMyRating(item))}`, "day-rating");
+  addLine(dayDetails, `Your partner: ${describeRating(getPartnerRating(item))}`);
+}
+
+function showEmptyMonth() {
+  const isNew = allDishes.length === 0;
+  dayDishes.replaceChildren();
+  dayDishes.hidden = true;
+  dayDetails.replaceChildren();
+  logFirstDishButton.hidden = !isNew;
+
+  if (isNew) {
+    const heading = document.createElement("h3");
+    heading.textContent = "What did you eat last?";
+    dayDetails.append(heading);
+    addLine(dayDetails, "Log one dish, and it shows up on its day here.");
+  } else {
+    addLine(dayDetails, `Nothing logged in ${formatMonth(journalMonth)}.`);
+  }
+}
+
+// Moves the calendar. "step" is -1 for the month before, or 1 for the month after.
+function changeMonth(step) {
+  const [year, monthNumber] = journalMonth.split("-").map(Number);
+  const month = new Date(year, monthNumber - 1 + step, 1); // Rolls over the year by itself.
+  journalMonth = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
+  showJournal();
+}
+
+previousMonthButton.addEventListener("click", () => changeMonth(-1));
+
+nextMonthButton.addEventListener("click", () => {
+  changeMonth(1);
+  // A button that's turned off can't keep the keyboard's place, so move to the other one.
+  if (nextMonthButton.disabled) previousMonthButton.focus();
+});
+
+logFirstDishButton.addEventListener("click", () => {
+  showScreen("log");
+  formHeading.focus();
+});
+
+// ---------- Cookbook ----------
 
 // Shows every dish you've made, with the most recently cooked at the top.
 function showCookbook() {
@@ -994,13 +1226,6 @@ function createMakeAgainButton(dish) {
   container.append(button, status);
   return container;
 }
-
-showLogButton.addEventListener("click", () => showScreen("log"));
-
-showCookbookButton.addEventListener("click", () => {
-  showCookbook(); // Rebuilt each time, so it includes anything you've just cooked.
-  showScreen("cookbook");
-});
 
 makeAgainFilter.addEventListener("change", showCookbook);
 

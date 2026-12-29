@@ -2,7 +2,7 @@
 
 A shared food log for couples: log a restaurant dish, each rate it, and save the ones you both loved to make at home.
 
-**Status:** just getting started. You can sign in, log dishes (with an optional photo) that your household shares, and each rate them from 1 to 5 with a short comment. Dishes you want to cook go on a shared "Make it at home" list, with a recipe link and ingredients. When you cook one, you can log your version, each rate it, and see it beside the original with what you saved. The Cookbook gathers everything you've cooked, and you can mark the ones you'd make again.
+**Status:** just getting started. Your journal opens on a month calendar, with a photo on each day you ate something. You can sign in, log dishes (with an optional photo) that your household shares, and each rate them from 1 to 5 with a short comment. Dishes you want to cook go on a shared "Make it at home" list, with a recipe link and ingredients. When you cook one, you can log your version, each rate it, and see it beside the original with what you saved. The Cookbook gathers everything you've cooked, and you can mark the ones you'd make again.
 
 ## Built with
 
