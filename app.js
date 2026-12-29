@@ -6,13 +6,17 @@
 const SUPABASE_URL = "https://kmjelvwxushqxjevqcvh.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_SWnAVwHf-Xpa_Obd5GXmhA_n4EN_DXR";
 
-// The link in the "confirm your email" message brings people back here.
+// The links in our "confirm your email" and "reset your password" messages
+// bring people back here.
 // It must also be on the allowed list in Supabase (Authentication > URL Configuration).
 const SITE_URL = "https://bekkele.github.io/food-log/";
 
-// If that link has expired, Supabase adds the reason to the end of our web address.
-// We read it first, because Supabase's library may tidy the address up.
-const linkError = new URLSearchParams(window.location.hash.slice(1)).get("error_code");
+// Supabase adds details to the end of our web address when someone opens a link:
+// what kind of link it was, or an error if it has expired.
+// We read them first, because Supabase's library may tidy the address up.
+const linkDetails = new URLSearchParams(window.location.hash.slice(1));
+const linkError = linkDetails.get("error_code");
+const isPasswordReset = linkDetails.get("type") === "recovery";
 
 const database = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
@@ -27,6 +31,18 @@ const signUpHeading = document.querySelector("#sign-up-heading");
 const signUpForm = document.querySelector("#sign-up-form");
 const signUpMessage = document.querySelector("#sign-up-message");
 const showSignInButton = document.querySelector("#show-sign-in");
+
+const showForgotButton = document.querySelector("#show-forgot");
+const forgotSection = document.querySelector("#forgot-section");
+const forgotHeading = document.querySelector("#forgot-heading");
+const forgotForm = document.querySelector("#forgot-form");
+const forgotMessage = document.querySelector("#forgot-message");
+const forgotBackButton = document.querySelector("#forgot-back");
+
+const newPasswordSection = document.querySelector("#new-password-section");
+const newPasswordHeading = document.querySelector("#new-password-heading");
+const newPasswordForm = document.querySelector("#new-password-form");
+const newPasswordMessage = document.querySelector("#new-password-message");
 
 const foodLog = document.querySelector("#food-log");
 const formHeading = document.querySelector("#form-heading");
@@ -76,11 +92,15 @@ let allDishes = [];
 
 // ---------- Signing in and out ----------
 
+// Shows one part of the page and hides the others.
+function showOnly(part) {
+  const parts = [signInSection, signUpSection, forgotSection, newPasswordSection, foodLog];
+  for (const each of parts) each.hidden = each !== part;
+  signOutButton.hidden = part !== foodLog; // You can only sign out from the food log.
+}
+
 function showSignIn() {
-  foodLog.hidden = true;
-  signOutButton.hidden = true;
-  signUpSection.hidden = true;
-  signInSection.hidden = false;
+  showOnly(signInSection);
 
   // Clear the last person's dishes and messages from the page.
   dishList.replaceChildren();
@@ -102,10 +122,7 @@ function showSignIn() {
 
 async function showFoodLog(user) {
   currentUserId = user.id;
-  signInSection.hidden = true;
-  signUpSection.hidden = true;
-  signOutButton.hidden = false;
-  foodLog.hidden = false;
+  showOnly(foodLog);
   setDateToToday();
   await Promise.all([showDishes(), showPartnerSection()]);
 }
@@ -156,8 +173,7 @@ signOutButton.addEventListener("click", async () => {
 // ---------- Creating an account ----------
 
 showSignUpButton.addEventListener("click", () => {
-  signInSection.hidden = true;
-  signUpSection.hidden = false;
+  showOnly(signUpSection);
   signUpForm.hidden = false;
   signInMessage.textContent = "";
   signUpMessage.textContent = "";
@@ -217,6 +233,95 @@ signUpForm.addEventListener("submit", async (event) => {
     `If ${email} is new here, we've sent it a link. Tap the link to finish and start your food log. ` +
     "Can't see it? Check your spam folder. If you already have an account, sign in instead.";
   signUpHeading.focus();
+});
+
+// ---------- Resetting a password ----------
+
+showForgotButton.addEventListener("click", () => {
+  showOnly(forgotSection);
+  forgotForm.hidden = false;
+  signInMessage.textContent = "";
+  forgotMessage.textContent = "";
+  forgotHeading.textContent = "Reset your password";
+  // If they've already typed their email, bring it along.
+  forgotForm.elements.email.value = signInForm.elements.email.value;
+  forgotForm.elements.email.focus();
+});
+
+forgotBackButton.addEventListener("click", () => {
+  forgotForm.reset();
+  showSignIn();
+  signInForm.elements.email.focus();
+});
+
+forgotForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const button = forgotForm.querySelector("button");
+  const email = forgotForm.elements.email.value.trim();
+  button.disabled = true;
+  forgotMessage.textContent = "Sending your link…";
+
+  const { error } = await database.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
+
+  button.disabled = false;
+
+  if (error) {
+    const isTooMany = ["over_email_send_rate_limit", "over_request_rate_limit"].includes(error.code);
+    forgotMessage.textContent = isTooMany
+      ? "We can't send more emails right now. Please try again in an hour."
+      : "We couldn't send the link just now. Check your email address and connection, then try again.";
+    return;
+  }
+
+  // As with sign-up, we never say whether an email has an account.
+  forgotForm.reset();
+  forgotForm.hidden = true;
+  forgotHeading.textContent = "Check your email";
+  forgotMessage.textContent =
+    `If ${email} has an account, we've sent it a link. Tap the link to choose a new password. ` +
+    "Can't see it? Check your spam folder.";
+  forgotHeading.focus();
+});
+
+function describeNewPasswordError(error) {
+  switch (error.code) {
+    case "same_password":
+      return "That's your current password. Choose a different one, or refresh the page to keep it.";
+    case "weak_password":
+      return "That password is too easy to guess. Try a longer one, with at least 8 characters.";
+    default:
+      return "We couldn't save your new password just now. Check your connection and try again.";
+  }
+}
+
+newPasswordForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const button = newPasswordForm.querySelector("button");
+  button.disabled = true;
+  newPasswordMessage.textContent = "Saving…";
+
+  // Opening the link signed them in, so Supabase knows whose password to change.
+  const { data, error } = await database.auth.updateUser({
+    password: newPasswordForm.elements.password.value,
+  });
+
+  button.disabled = false;
+
+  if (error) {
+    newPasswordMessage.textContent = describeNewPasswordError(error);
+    return;
+  }
+
+  newPasswordForm.reset();
+  newPasswordMessage.textContent = "";
+  await showFoodLog(data.user);
+  monthHeading.focus();
+  // If the dishes didn't load, keep that message instead.
+  if (!listMessage.textContent) {
+    listMessage.textContent = "Your new password is saved, and you're signed in.";
+  }
 });
 
 // ---------- Inviting a partner ----------
@@ -1809,15 +1914,20 @@ form.addEventListener("submit", async (event) => {
 async function start() {
   const { data } = await database.auth.getSession();
 
-  if (data.session) {
+  if (data.session && isPasswordReset) {
+    showOnly(newPasswordSection);
+    newPasswordHeading.focus();
+  } else if (data.session) {
     await showFoodLog(data.session.user);
   } else {
     showSignIn();
 
     if (linkError) {
       signInMessage.textContent =
-        "That link has expired or was already used. Try signing in. If that doesn't work, " +
-        "create your account again with the same email and password, and we'll send a new link.";
+        "That link has expired or was already used. " +
+        "Resetting your password? Tap \"Forgot your password?\" for a new link. " +
+        "Creating an account? Try signing in. If that doesn't work, create it again with the same " +
+        "email and password, and we'll send a new link.";
       // Tidy the address, so the message doesn't come back after a refresh.
       history.replaceState(null, "", window.location.pathname);
     }

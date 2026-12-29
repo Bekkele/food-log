@@ -35,6 +35,7 @@
       </form>
 
       <p id="sign-in-message" role="status"></p>
+      <button id="show-forgot" class="secondary" type="button">Forgot your password?</button>
       <button id="show-sign-up" class="secondary" type="button">New here? Create an account</button>
     </section>
 
@@ -55,6 +56,38 @@
 
       <p id="sign-up-message" role="status"></p>
       <button id="show-sign-in" class="secondary" type="button">Have an account? Sign in</button>
+    </section>
+
+    <!-- Shown when you tap "Forgot your password?" -->
+    <section id="forgot-section" aria-labelledby="forgot-heading" hidden>
+      <h2 id="forgot-heading" tabindex="-1">Reset your password</h2>
+
+      <form id="forgot-form">
+        <p>It happens! Enter your email, and we'll send you a link to choose a new one.</p>
+
+        <label for="forgot-email">Email</label>
+        <input id="forgot-email" name="email" type="email" autocomplete="username" required>
+
+        <button type="submit">Send the link</button>
+      </form>
+
+      <p id="forgot-message" role="status"></p>
+      <button id="forgot-back" class="secondary" type="button">Back to sign in</button>
+    </section>
+
+    <!-- Shown when you open the link in the "reset your password" email -->
+    <section id="new-password-section" aria-labelledby="new-password-heading" hidden>
+      <h2 id="new-password-heading" tabindex="-1">Choose a new password</h2>
+
+      <form id="new-password-form">
+        <label for="changed-password">New password</label>
+        <input id="changed-password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="changed-password-hint" required>
+        <p id="changed-password-hint" class="hint">At least 8 characters.</p>
+
+        <button type="submit">Save new password</button>
+      </form>
+
+      <p id="new-password-message" role="status"></p>
     </section>
 
     <!-- Shown when you're signed in -->
