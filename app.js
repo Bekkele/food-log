@@ -25,6 +25,7 @@ const isPasswordReset = linkDetails.get("type") === "recovery";
 
 const database = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
+const welcome = document.querySelector("#welcome");
 const signInSection = document.querySelector("#sign-in-section");
 const signInForm = document.querySelector("#sign-in-form");
 const signInMessage = document.querySelector("#sign-in-message");
@@ -56,7 +57,6 @@ const message = document.querySelector("#message");
 const loader = document.querySelector("#loader");
 const listMessage = document.querySelector("#list-message");
 const emptyMessage = document.querySelector("#empty-message");
-const homeSection = document.querySelector("#home-section");
 const homeEmpty = document.querySelector("#home-empty");
 const homeList = document.querySelector("#home-list");
 const dishList = document.querySelector("#dish-list");
@@ -64,6 +64,7 @@ const dishList = document.querySelector("#dish-list");
 const screens = document.querySelector("#screens");
 const showJournalButton = document.querySelector("#show-journal");
 const showLogButton = document.querySelector("#show-log");
+const showToMakeButton = document.querySelector("#show-to-make");
 const showCookbookButton = document.querySelector("#show-cookbook");
 const journalScreen = document.querySelector("#journal-screen");
 const monthHeading = document.querySelector("#month-heading");
@@ -89,10 +90,14 @@ const leaveButton = document.querySelector("#leave-household");
 const stayButton = document.querySelector("#stay");
 const leaveMessage = document.querySelector("#leave-message");
 const logScreen = document.querySelector("#log-screen");
+const toMakeScreen = document.querySelector("#to-make-screen");
 const cookbookScreen = document.querySelector("#cookbook-screen");
 const cookbookMessage = document.querySelector("#cookbook-message");
 const cookbookList = document.querySelector("#cookbook-list");
 const makeAgainFilter = document.querySelector("#make-again-filter");
+const showAccountButton = document.querySelector("#show-account");
+const accountScreen = document.querySelector("#account-screen");
+const accountEmail = document.querySelector("#account-email");
 
 // Who is signed in. We use it to tell your ratings from your partner's.
 let currentUserId = null;
@@ -106,7 +111,8 @@ let allDishes = [];
 function showOnly(part) {
   const parts = [signInSection, signUpSection, forgotSection, newPasswordSection, foodLog];
   for (const each of parts) each.hidden = each !== part;
-  signOutButton.hidden = part !== foodLog; // You can only sign out from the food log.
+  welcome.hidden = part === foodLog;
+  showAccountButton.hidden = part !== foodLog;
 }
 
 // Clears the dishes and messages from the page, for when you sign out or
@@ -114,7 +120,6 @@ function showOnly(part) {
 function clearFoodLog() {
   dishList.replaceChildren();
   homeList.replaceChildren();
-  homeSection.hidden = true;
   message.textContent = "";
   allDishes = [];
   calendarDays.replaceChildren();
@@ -136,6 +141,7 @@ function showSignIn() {
 
 async function showFoodLog(user) {
   currentUserId = user.id;
+  accountEmail.textContent = user.email;
   showOnly(foodLog);
   setDateToToday();
   await Promise.all([showDishes(), showPartnerSection()]);
@@ -700,7 +706,8 @@ async function showDishes() {
   if (screens.hidden) {
     screens.hidden = false;
     journalMonth = getToday().slice(0, 7);
-    showScreen("journal");
+    // Already opened your account while waiting? Then stay there.
+    if (accountScreen.hidden) showScreen("journal");
   }
   showJournal();
   showHomeList(dishes);
@@ -1021,7 +1028,6 @@ function showHomeList(dishes) {
     .filter((dish) => dish.saved_dishes)
     .sort((a, b) => b.saved_dishes.created_at.localeCompare(a.saved_dishes.created_at));
 
-  homeSection.hidden = false;
   homeEmpty.hidden = savedDishes.length > 0;
 
   // Each dish keeps the same card, so a recipe you're halfway through typing
@@ -1045,10 +1051,11 @@ function tidyIngredients(text) {
 function createHomeCard(dish) {
   const card = document.createElement("li");
 
-  // The name jumps down to the full card in "Your dishes".
+  // The name opens the full card, which is under "Your dishes" on the Log screen.
   const heading = document.createElement("h3");
   const dishLink = document.createElement("a");
   dishLink.href = `#dish-${dish.id}`;
+  dishLink.addEventListener("click", () => showScreen("log"));
   dishLink.textContent = dish.restaurant ? `${dish.dish} from ${dish.restaurant}` : dish.dish;
   heading.append(dishLink);
 
@@ -1585,16 +1592,24 @@ function createHomeChoice(dish, onListChange) {
 // ---------- Screens ----------
 
 // Shows one screen and hides the others.
-// "name" is "journal", "log" or "cookbook", or null to hide them all.
+// "name" is one of the names below, or null to hide them all.
 function showScreen(name) {
-  journalScreen.hidden = name !== "journal";
-  logScreen.hidden = name !== "log";
-  cookbookScreen.hidden = name !== "cookbook";
+  const allScreens = [
+    { name: "journal", screen: journalScreen, button: showJournalButton },
+    { name: "log", screen: logScreen, button: showLogButton },
+    { name: "to-make", screen: toMakeScreen, button: showToMakeButton },
+    { name: "cookbook", screen: cookbookScreen, button: showCookbookButton },
+    { name: "account", screen: accountScreen, button: showAccountButton },
+  ];
 
-  // Tells screen readers which screen you're on. The styles use it too.
-  showJournalButton.setAttribute("aria-current", name === "journal" ? "page" : "false");
-  showLogButton.setAttribute("aria-current", name === "log" ? "page" : "false");
-  showCookbookButton.setAttribute("aria-current", name === "cookbook" ? "page" : "false");
+  for (const each of allScreens) {
+    const isOpen = each.name === name;
+    each.screen.hidden = !isOpen;
+    // Tells screen readers which screen you're on. The styles use it too.
+    each.button.setAttribute("aria-current", isOpen ? "page" : "false");
+  }
+
+  window.scrollTo(0, 0); // Start each screen at the top.
 }
 
 showJournalButton.addEventListener("click", () => {
@@ -1603,6 +1618,10 @@ showJournalButton.addEventListener("click", () => {
 });
 
 showLogButton.addEventListener("click", () => showScreen("log"));
+
+showToMakeButton.addEventListener("click", () => showScreen("to-make"));
+
+showAccountButton.addEventListener("click", () => showScreen("account"));
 
 showCookbookButton.addEventListener("click", () => {
   showCookbook();

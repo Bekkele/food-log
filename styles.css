@@ -1,10 +1,16 @@
-/* Colours and spacing used across the app. Change them here once. */
+/* Colours, corners and spacing used across the app. Change them here once. */
 :root {
-  --background: #fffaf5;
-  --text: #2f2a26;
-  --accent: #a63d1f;
+  --background: #ffffff;
   --surface: #ffffff;
-  --border: #857a70;
+  --text: #14241b;
+  --quiet: #4c5a52; /* Less important words */
+  --accent: #1b7048; /* Main buttons, links, and the screen you're on */
+  --soft: #e8f2eb; /* Cards and quiet buttons */
+  --celebrate: #f9d9bf; /* What you saved */
+  --line: #cfddd4;
+  --border: #78857d; /* Around boxes you type in */
+  --radius: 0.875rem;
+  --card-radius: 1.25rem;
   --space: 1rem;
 }
 
@@ -12,31 +18,70 @@
   box-sizing: border-box;
 }
 
+/* Anything marked "hidden" stays hidden, whatever its other styles say. */
+[hidden] {
+  display: none !important;
+}
+
+/* Keeps whatever you've tabbed to from hiding behind the bottom tabs. */
+html {
+  scroll-padding-bottom: 6rem;
+}
+
 /* Mobile-first: these styles are for phones. */
 body {
   margin: 0;
   background: var(--background);
   color: var(--text);
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  font-family: "Albert Sans", system-ui, sans-serif;
+  line-height: 1.4;
 }
 
 header,
 main {
   max-width: 40rem;
   margin: 0 auto;
-  padding: var(--space);
+  padding: var(--space) 1.25rem;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 4.75rem;
+  padding-bottom: 0;
 }
 
 h1 {
   margin: 0;
   color: var(--accent);
-  font-size: 1.5rem;
+  font-size: 1.25rem;
+  font-weight: 800;
 }
 
 h2 {
-  margin-top: 0;
-  line-height: 1.25;
+  margin: 0 0 0.75rem;
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+h3 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* Line icons, drawn in the colour of the words beside them */
+svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* A clear outline for people using a keyboard. */
@@ -47,6 +92,12 @@ h2 {
 
 section {
   margin-top: calc(var(--space) * 2);
+}
+
+/* Each screen starts right under the header. */
+#food-log > section,
+#log-screen > section:first-child {
+  margin-top: 0;
 }
 
 /* Form */
@@ -62,14 +113,14 @@ textarea,
 button {
   width: 100%;
   min-height: 3rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: var(--radius);
   font: inherit;
 }
 
 input,
 textarea {
-  border: 1px solid var(--border);
+  border: 1.5px solid var(--border);
   background: var(--surface);
   color: var(--text);
 }
@@ -77,6 +128,7 @@ textarea {
 /* A short tip under a field */
 .hint {
   margin: 0.25rem 0 0;
+  color: var(--quiet);
 }
 
 /* The bot check, on the rare times it needs a tick */
@@ -90,47 +142,113 @@ input[type="date"] {
 }
 
 button {
+  min-height: 3.25rem;
   margin-top: calc(var(--space) * 1.5);
   border: 0;
   background: var(--accent);
   color: var(--surface);
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
 /* A quieter button, for actions that aren't the main one. */
 button.secondary {
   width: auto;
+  min-height: 3rem;
   margin-top: var(--space);
-  border: 1px solid var(--border);
+  border: 2px solid var(--accent);
   background: var(--surface);
+  color: var(--accent);
+}
+
+/* The round-cornered button that opens your account */
+#show-account {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0;
+  background: var(--soft);
   color: var(--text);
 }
 
-/* Buttons that switch between the screens */
-#screens {
-  display: flex;
-  gap: 0.5rem;
+#show-account[aria-current="page"] {
+  background: var(--accent);
+  color: var(--surface);
 }
 
-/* Without this, "display: flex" would show the buttons even when they're hidden. */
-#screens[hidden] {
-  display: none;
+#account-email {
+  overflow-wrap: anywhere;
+}
+
+/* Keeps "Sign out" well away from "Leave" */
+#sign-out {
+  margin-top: calc(var(--space) * 2);
+}
+
+/* The tabs that switch between the screens, pinned to the bottom on phones */
+#screens {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1; /* In front of the photos that scroll past */
+  display: flex;
+  padding: 0.5rem 0.625rem 0.75rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
 }
 
 #screens button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
   margin: 0;
-  padding: 0.5rem 0.25rem;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
+  padding: 0.25rem 0;
+  background: none;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
-/* The screen you're on */
+/* The screen you're on. The bolder words mean it doesn't rely on colour alone. */
 #screens button[aria-current="page"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--surface);
+  background: var(--soft);
+  color: var(--accent);
+  font-weight: 800;
+}
+
+/* Message lines take up no space until there's something to say. */
+[role="status"]:empty {
+  margin: 0;
+}
+
+/* Leaves room at the end of each screen, so the tabs don't cover anything. */
+#food-log {
+  padding-bottom: 5.5rem;
+}
+
+/* Wider screens have room for the tabs at the top. */
+@media (min-width: 48rem) {
+  html {
+    scroll-padding-bottom: 0;
+  }
+
+  #screens {
+    position: static;
+    margin-bottom: calc(var(--space) * 1.5);
+    padding: 0 0 0.5rem;
+    border-top: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  #food-log {
+    padding-bottom: 0;
+  }
 }
 
 /* Journal: the month's name, with a button on each side */
@@ -148,9 +266,9 @@ button.secondary {
 
 .month-bar button {
   width: 3rem;
+  min-height: 3rem;
   margin: 0;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--soft);
   color: var(--text);
   font-size: 1.5rem;
   line-height: 1;
@@ -170,7 +288,9 @@ button.secondary {
 }
 
 #calendar th {
-  font-size: 0.875rem;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 
 #calendar td {
@@ -201,22 +321,23 @@ button.secondary {
   position: relative;
   display: block;
   height: 3rem;
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border-radius: 0.75rem;
+  background: var(--soft);
   color: var(--text);
 }
 
 #calendar button[aria-pressed="true"] {
-  box-shadow: 0 0 0 3px var(--accent);
+  box-shadow: 0 0 0 1px var(--surface), 0 0 0 4px var(--accent);
 }
 
 /* The day you chose already has a ring, so the keyboard outline sits further out. */
 #calendar button:focus-visible {
   outline-color: var(--text);
-  outline-offset: 3px;
+  outline-offset: 4px;
 }
 
 #calendar img {
@@ -264,19 +385,14 @@ button.secondary {
   margin-bottom: var(--space);
 }
 
-#day-dishes[hidden] {
-  display: none;
-}
-
 #day-dishes button {
   margin: 0;
 }
 
 #day-details {
   padding: var(--space);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
+  border-radius: var(--card-radius);
+  background: var(--soft);
   overflow-wrap: anywhere;
 }
 
@@ -310,9 +426,8 @@ button.secondary {
 #dish-list > li {
   margin-bottom: var(--space);
   padding: var(--space);
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
+  border-radius: var(--card-radius);
+  background: var(--soft);
   overflow-wrap: anywhere;
 }
 
@@ -336,7 +451,7 @@ button.secondary {
   width: 100%;
   aspect-ratio: 4 / 3;
   margin-bottom: var(--space);
-  border-radius: 0.25rem;
+  border-radius: var(--radius);
   object-fit: cover;
 }
 
@@ -362,9 +477,11 @@ button.secondary {
 
 .rating-buttons button {
   margin: 0;
-  border: 1px solid var(--border);
+  border: 2px solid var(--accent);
   background: var(--surface);
-  color: var(--text);
+  color: var(--accent);
+  font-size: 1.125rem;
+  font-weight: 800;
 }
 
 /* The rating you chose */
@@ -379,7 +496,7 @@ summary {
   width: fit-content;
   padding: 0.75rem 0;
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -417,7 +534,7 @@ summary {
 .home-meals li {
   margin-top: var(--space);
   padding-top: var(--space);
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
 .home-meals .made-it {
@@ -430,11 +547,6 @@ summary {
   grid-template-columns: 1fr 1fr;
   gap: var(--space);
   margin: var(--space) 0;
-}
-
-/* Without this, "display: grid" would show the comparison even when it's hidden. */
-.comparison[hidden] {
-  display: none;
 }
 
 .comparison h4 {
@@ -452,22 +564,20 @@ summary {
   place-items: center;
   aspect-ratio: 4 / 3;
   border: 1px dashed var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius);
 }
 
 /* What you saved. It stretches across both sides of the comparison. */
 .saving {
   grid-column: 1 / -1;
   padding: var(--space);
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  background: var(--background);
+  border-radius: var(--radius);
+  background: var(--celebrate);
 }
 
 .saving-amount {
-  color: var(--accent);
-  font-size: 1.125rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  font-weight: 800;
 }
 
 #dish-list .suggestion {
