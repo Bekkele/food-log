@@ -39,59 +39,80 @@
 
     <!-- Shown when you're signed in -->
     <div id="food-log" hidden>
-      <section aria-labelledby="form-heading">
-        <h2 id="form-heading" tabindex="-1">Log a dish</h2>
-        <p>Only the dish name is required. Add as much or as little as you like.</p>
+      <!-- Switches between the two screens. Hidden until your dishes load. -->
+      <nav id="screens" aria-label="Screens" hidden>
+        <button id="show-log" type="button" aria-current="page">Log</button>
+        <button id="show-cookbook" type="button">Cookbook</button>
+      </nav>
 
-        <form id="dish-form">
-          <label for="photo">Photo</label>
-          <input id="photo" name="photo" type="file" accept="image/*">
+      <div id="log-screen">
+        <section aria-labelledby="form-heading">
+          <h2 id="form-heading" tabindex="-1">Log a dish</h2>
+          <p>Only the dish name is required. Add as much or as little as you like.</p>
 
-          <!-- The pattern means "at least one character that isn't a space" -->
-          <label for="dish">Dish name (required)</label>
-          <input id="dish" name="dish" type="text" maxlength="100" pattern=".*\S.*" title="Enter the dish's name" autocomplete="off" required>
+          <form id="dish-form">
+            <label for="photo">Photo</label>
+            <input id="photo" name="photo" type="file" accept="image/*">
 
-          <label for="restaurant">Restaurant</label>
-          <input id="restaurant" name="restaurant" type="text" maxlength="100" autocomplete="off">
+            <!-- The pattern means "at least one character that isn't a space" -->
+            <label for="dish">Dish name (required)</label>
+            <input id="dish" name="dish" type="text" maxlength="100" pattern=".*\S.*" title="Enter the dish's name" autocomplete="off" required>
 
-          <label for="location">Location</label>
-          <input id="location" name="location" type="text" maxlength="100" autocomplete="off">
+            <label for="restaurant">Restaurant</label>
+            <input id="restaurant" name="restaurant" type="text" maxlength="100" autocomplete="off">
 
-          <label for="date">Date you ate it</label>
-          <input id="date" name="date" type="date">
+            <label for="location">Location</label>
+            <input id="location" name="location" type="text" maxlength="100" autocomplete="off">
 
-          <label for="price">Price (CAD)</label>
-          <input id="price" name="price" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal">
+            <label for="date">Date you ate it</label>
+            <input id="date" name="date" type="date">
 
-          <label for="tip">Tip (CAD)</label>
-          <input id="tip" name="tip" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal">
+            <label for="price">Price (CAD)</label>
+            <input id="price" name="price" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal">
 
-          <label for="servings">Servings this price covered</label>
-          <input id="servings" name="servings" type="number" min="1" max="99" step="1" value="1" inputmode="numeric">
+            <label for="tip">Tip (CAD)</label>
+            <input id="tip" name="tip" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal">
 
-          <label for="notes">Notes</label>
-          <textarea id="notes" name="notes" rows="3" maxlength="1000"></textarea>
+            <label for="servings">Servings this price covered</label>
+            <input id="servings" name="servings" type="number" min="1" max="99" step="1" value="1" inputmode="numeric">
 
-          <button type="submit">Save dish</button>
-        </form>
+            <label for="notes">Notes</label>
+            <textarea id="notes" name="notes" rows="3" maxlength="1000"></textarea>
 
-        <!-- Screen readers announce this message when it changes -->
-        <p id="message" role="status"></p>
-      </section>
+            <button type="submit">Save dish</button>
+          </form>
 
-      <section id="home-section" aria-labelledby="home-heading" hidden>
-        <h2 id="home-heading">Make it at home</h2>
-        <p id="home-empty">No dishes saved yet. When you find one you'd love to cook, tap "Make it at home" on it.</p>
-        <ul id="home-list"></ul>
-      </section>
+          <!-- Screen readers announce this message when it changes -->
+          <p id="message" role="status"></p>
+        </section>
 
-      <section aria-labelledby="list-heading">
-        <h2 id="list-heading">Your dishes</h2>
-        <!-- Decorative, so screen readers skip it. They hear the message below instead. -->
-        <p id="loader" aria-hidden="true" hidden>🍜</p>
-        <p id="list-message" role="status"></p>
-        <p id="empty-message" hidden>Nothing here yet. Log your first dish above!</p>
-        <ul id="dish-list"></ul>
+        <section id="home-section" aria-labelledby="home-heading" hidden>
+          <h2 id="home-heading">Make it at home</h2>
+          <p id="home-empty">No dishes saved yet. When you find one you'd love to cook, tap "Make it at home" on it.</p>
+          <ul id="home-list"></ul>
+        </section>
+
+        <section aria-labelledby="list-heading">
+          <h2 id="list-heading">Your dishes</h2>
+          <!-- Decorative, so screen readers skip it. They hear the message below instead. -->
+          <p id="loader" aria-hidden="true" hidden>🍜</p>
+          <p id="list-message" role="status"></p>
+          <p id="empty-message" hidden>Nothing here yet. Log your first dish above!</p>
+          <ul id="dish-list"></ul>
+        </section>
+      </div>
+
+      <section id="cookbook-screen" aria-labelledby="cookbook-heading" hidden>
+        <h2 id="cookbook-heading">Your cookbook</h2>
+        <p>Every dish you've cooked together.</p>
+
+        <label class="checkbox" for="make-again-filter">
+          <input id="make-again-filter" type="checkbox">
+          Only show dishes we'd make again
+        </label>
+
+        <p id="cookbook-message" role="status"></p>
+        <ul id="cookbook-list"></ul>
       </section>
     </div>
   </main>

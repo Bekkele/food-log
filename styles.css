@@ -97,8 +97,34 @@ button.secondary {
   color: var(--text);
 }
 
-/* The two lists of dish cards */
+/* Buttons that switch between the Log and Cookbook screens */
+#screens {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Without this, "display: flex" would show the buttons even when they're hidden. */
+#screens[hidden] {
+  display: none;
+}
+
+#screens button {
+  margin: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* The screen you're on */
+#screens button[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+/* The lists of dish cards */
 #home-list,
+#cookbook-list,
 #dish-list {
   margin: 0;
   padding: 0;
@@ -106,6 +132,7 @@ button.secondary {
 }
 
 #home-list > li,
+#cookbook-list > li,
 #dish-list > li {
   margin-bottom: var(--space);
   padding: var(--space);
@@ -117,6 +144,8 @@ button.secondary {
 
 #home-list h3,
 #home-list p,
+#cookbook-list h3,
+#cookbook-list p,
 #dish-list h3,
 #dish-list p {
   margin: 0;
@@ -124,6 +153,7 @@ button.secondary {
 
 /* Every photo gets the same shape, so the list looks tidy. */
 #home-list img,
+#cookbook-list img,
 #dish-list img {
   display: block;
   width: 100%;
@@ -181,8 +211,9 @@ summary {
   margin-top: 0;
 }
 
-/* Make it at home */
-#home-list a {
+/* Recipe links */
+#home-list a,
+#cookbook-list a {
   display: inline-block;
   padding: 0.5rem 0;
   color: var(--accent);
@@ -259,6 +290,32 @@ summary {
 #dish-list .suggestion {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* Cookbook filter: the box sits beside its label, and the whole row can be tapped. */
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+}
+
+.checkbox input {
+  width: 1.5rem;
+  min-height: 1.5rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* "Would make again" when it's on. The tick means it doesn't rely on colour alone. */
+button.secondary[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+button.secondary[aria-pressed="true"]::before {
+  content: "✓ ";
 }
 
 /* Loader: a dish that spins while your dishes load */

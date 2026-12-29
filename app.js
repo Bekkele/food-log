@@ -25,8 +25,20 @@ const homeEmpty = document.querySelector("#home-empty");
 const homeList = document.querySelector("#home-list");
 const dishList = document.querySelector("#dish-list");
 
+const screens = document.querySelector("#screens");
+const showLogButton = document.querySelector("#show-log");
+const showCookbookButton = document.querySelector("#show-cookbook");
+const logScreen = document.querySelector("#log-screen");
+const cookbookScreen = document.querySelector("#cookbook-screen");
+const cookbookMessage = document.querySelector("#cookbook-message");
+const cookbookList = document.querySelector("#cookbook-list");
+const makeAgainFilter = document.querySelector("#make-again-filter");
+
 // Who is signed in. We use it to tell your ratings from your partner's.
 let currentUserId = null;
+
+// Your household's dishes, kept here so the Cookbook can use them too.
+let allDishes = [];
 
 // ---------- Signing in and out ----------
 
@@ -40,6 +52,12 @@ function showSignIn() {
   homeList.replaceChildren();
   homeSection.hidden = true;
   message.textContent = "";
+  allDishes = [];
+  cookbookList.replaceChildren();
+  cookbookMessage.textContent = "";
+  makeAgainFilter.checked = false;
+  screens.hidden = true;
+  showScreen("log");
 }
 
 async function showFoodLog(user) {
@@ -185,7 +203,7 @@ async function showDishes() {
   // Newest meal first. For the same day, the latest one logged is on top.
   const { data: dishes, error } = await database
     .from("dishes")
-    .select(`id, dish, restaurant, location, price_cad, tip_cad, servings, eaten_on, notes, photo_path, recipe_url, ingredients, ratings(user_id, score, comment), saved_dishes(created_at), home_meals(${HOME_MEAL_COLUMNS})`)
+    .select(`id, dish, restaurant, location, price_cad, tip_cad, servings, eaten_on, notes, photo_path, recipe_url, ingredients, ratings(user_id, score, comment), saved_dishes(created_at), make_again(created_at), home_meals(${HOME_MEAL_COLUMNS})`)
     .order("eaten_on", { ascending: false, nullsFirst: false }) // No date? Goes last.
     .order("created_at", { ascending: false });
 
@@ -208,6 +226,8 @@ async function showDishes() {
     dish.photoLink = photoLinks.get(dish.photo_path);
     for (const meal of dish.home_meals) meal.photoLink = photoLinks.get(meal.photo_path);
   }
+  allDishes = dishes;
+  screens.hidden = false;
   showHomeList(dishes);
 
   for (const dish of dishes) {
@@ -854,6 +874,135 @@ function createHomeChoice(dish, onListChange) {
   element.append(suggestion, button, status);
   return { element, update };
 }
+
+// ---------- Cookbook ----------
+
+// Shows one screen and hides the other. "screen" is "log" or "cookbook".
+function showScreen(screen) {
+  const isCookbook = screen === "cookbook";
+  logScreen.hidden = isCookbook;
+  cookbookScreen.hidden = !isCookbook;
+
+  // Tells screen readers which screen you're on. The styles use it too.
+  showLogButton.setAttribute("aria-current", isCookbook ? "false" : "page");
+  showCookbookButton.setAttribute("aria-current", isCookbook ? "page" : "false");
+}
+
+// Shows every dish you've made, with the most recently cooked at the top.
+function showCookbook() {
+  const madeDishes = allDishes
+    .filter((dish) => dish.home_meals.length > 0)
+    .map((dish) => ({ dish, meals: sortHomeMeals(dish.home_meals) }))
+    .sort((a, b) => (b.meals[0].made_on ?? "").localeCompare(a.meals[0].made_on ?? ""));
+
+  const shown = makeAgainFilter.checked
+    ? madeDishes.filter(({ dish }) => dish.make_again)
+    : madeDishes;
+
+  cookbookList.replaceChildren(...shown.map(({ dish, meals }) => createCookbookCard(dish, meals)));
+
+  if (madeDishes.length === 0) {
+    cookbookMessage.textContent =
+      "Nothing here yet. Cook a dish from your \"Make it at home\" list, tap \"We made it\", and it will show up here.";
+  } else if (shown.length === 0) {
+    cookbookMessage.textContent =
+      "No dishes marked yet. Turn off the filter, then tap \"Would make again\" on your favourites.";
+  } else {
+    cookbookMessage.textContent = shown.length === 1 ? "1 dish" : `${shown.length} dishes`;
+  }
+}
+
+// Builds one dish in the Cookbook. "meals" is every time you made it, newest first.
+function createCookbookCard(dish, meals) {
+  const card = document.createElement("li");
+  const name = document.createElement("h3");
+  name.textContent = dish.dish;
+
+  // Uses the newest photo of your version, even if you skipped the photo last time.
+  const mealWithPhoto = meals.find((meal) => meal.photo_path);
+  if (mealWithPhoto) {
+    addPhoto(card, mealWithPhoto.photo_path, mealWithPhoto.photoLink, `Photo of your homemade ${dish.dish}`);
+  }
+
+  card.append(name);
+  addLine(card, dish.restaurant ? `Inspired by ${dish.restaurant}` : "");
+
+  const timesMade = meals.length === 1 ? "Made once" : `Made ${meals.length} times`;
+  const lastMade = meals[0].made_on;
+  addLine(card, lastMade ? `${timesMade} · last on ${lastMade}` : timesMade);
+
+  if (dish.recipe_url) {
+    const recipeLink = document.createElement("a");
+    recipeLink.href = dish.recipe_url;
+    recipeLink.target = "_blank";
+    recipeLink.rel = "noopener noreferrer"; // The recipe site can't see or control this page.
+    recipeLink.textContent = "Open the recipe (new tab)";
+    recipeLink.setAttribute("aria-label", `Open the recipe for ${dish.dish} (new tab)`);
+    card.append(recipeLink);
+  }
+
+  card.append(createMakeAgainButton(dish));
+  return card;
+}
+
+// Builds the "Would make again" button. It's shared, so either of you can turn it on or off.
+function createMakeAgainButton(dish) {
+  const container = document.createElement("div");
+  const button = document.createElement("button");
+  const status = document.createElement("p");
+  let isSaving = false;
+
+  button.type = "button";
+  button.className = "secondary";
+  button.textContent = "Would make again";
+  button.setAttribute("aria-label", `Would make again: ${dish.dish}`);
+  button.setAttribute("aria-pressed", Boolean(dish.make_again)); // Says "on" or "off" to screen readers.
+  status.setAttribute("role", "status");
+
+  button.addEventListener("click", async () => {
+    if (isSaving) return;
+    isSaving = true;
+    status.textContent = "Saving…";
+
+    const isMarked = Boolean(dish.make_again);
+    const table = database.from("make_again");
+
+    // ignoreDuplicates: if your partner marked it a moment ago, that's fine too.
+    const { error } = isMarked
+      ? await table.delete().eq("dish_id", dish.id)
+      : await table.upsert({ dish_id: dish.id }, { onConflict: "dish_id", ignoreDuplicates: true });
+
+    isSaving = false;
+
+    if (error) {
+      status.textContent = "That didn't save. Check your connection and try again.";
+      return;
+    }
+
+    dish.make_again = isMarked ? null : { created_at: new Date().toISOString() };
+    button.setAttribute("aria-pressed", !isMarked);
+    status.textContent = isMarked ? "Unmarked." : "Marked to make again.";
+
+    // With the filter on, an unmarked dish leaves the list, so keep keyboard users in place.
+    if (isMarked && makeAgainFilter.checked) {
+      const hadFocus = document.activeElement === button;
+      showCookbook();
+      if (hadFocus) makeAgainFilter.focus();
+    }
+  });
+
+  container.append(button, status);
+  return container;
+}
+
+showLogButton.addEventListener("click", () => showScreen("log"));
+
+showCookbookButton.addEventListener("click", () => {
+  showCookbook(); // Rebuilt each time, so it includes anything you've just cooked.
+  showScreen("cookbook");
+});
+
+makeAgainFilter.addEventListener("change", showCookbook);
 
 // ---------- Photos ----------
 
