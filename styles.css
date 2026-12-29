@@ -286,6 +286,11 @@ button.secondary {
   white-space: nowrap;
 }
 
+/* Keeps "Stay" well away from "Leave", so nobody taps the wrong one */
+#stay {
+  margin-left: var(--space);
+}
+
 /* The lists of dish cards */
 #home-list,
 #cookbook-list,

@@ -78,6 +78,11 @@ const inviteMessage = document.querySelector("#invite-message");
 const joinDetails = document.querySelector("#join-details");
 const joinForm = document.querySelector("#join-form");
 const joinMessage = document.querySelector("#join-message");
+const leaveSection = document.querySelector("#leave-section");
+const leaveDetails = document.querySelector("#leave-details");
+const leaveButton = document.querySelector("#leave-household");
+const stayButton = document.querySelector("#stay");
+const leaveMessage = document.querySelector("#leave-message");
 const logScreen = document.querySelector("#log-screen");
 const cookbookScreen = document.querySelector("#cookbook-screen");
 const cookbookMessage = document.querySelector("#cookbook-message");
@@ -99,10 +104,9 @@ function showOnly(part) {
   signOutButton.hidden = part !== foodLog; // You can only sign out from the food log.
 }
 
-function showSignIn() {
-  showOnly(signInSection);
-
-  // Clear the last person's dishes and messages from the page.
+// Clears the dishes and messages from the page, for when you sign out or
+// leave a household.
+function clearFoodLog() {
   dishList.replaceChildren();
   homeList.replaceChildren();
   homeSection.hidden = true;
@@ -118,6 +122,11 @@ function showSignIn() {
   hidePartnerSection();
   screens.hidden = true;
   showScreen(null);
+}
+
+function showSignIn() {
+  showOnly(signInSection);
+  clearFoodLog();
 }
 
 async function showFoodLog(user) {
@@ -324,7 +333,7 @@ newPasswordForm.addEventListener("submit", async (event) => {
   }
 });
 
-// ---------- Inviting a partner ----------
+// ---------- Sharing with a partner ----------
 
 function hidePartnerSection() {
   partnerSection.hidden = true;
@@ -334,18 +343,26 @@ function hidePartnerSection() {
   joinDetails.open = false;
   joinForm.reset();
   joinMessage.textContent = "";
+
+  leaveSection.hidden = true;
+  leaveDetails.open = false;
+  leaveMessage.textContent = "";
 }
 
-// Shows the invite section, but only if nobody shares your household yet.
+// On your own? You can invite someone. Already sharing? You can leave.
 async function showPartnerSection() {
   hidePartnerSection();
 
   // Supabase only sends back people from your own household.
   const { data: members, error } = await database.from("household_members").select("user_id");
-  if (error || members.length !== 1) return;
+  if (error) return;
 
-  await showInvite();
-  partnerSection.hidden = false;
+  if (members.length === 1) {
+    await showInvite();
+    partnerSection.hidden = false;
+  } else {
+    leaveSection.hidden = false;
+  }
 }
 
 // Shows your household's code, if there's one that still works.
@@ -426,12 +443,42 @@ joinForm.addEventListener("submit", async (event) => {
     return;
   }
 
-  hidePartnerSection();
   monthHeading.focus();
-  await showDishes();
+  await Promise.all([showDishes(), showPartnerSection()]);
   // If the dishes didn't load, keep that message instead.
   if (!listMessage.textContent) {
     listMessage.textContent = "You're in! You two now share one food log.";
+  }
+});
+
+stayButton.addEventListener("click", () => {
+  leaveDetails.open = false;
+  leaveMessage.textContent = "";
+  leaveDetails.querySelector("summary").focus();
+});
+
+leaveButton.addEventListener("click", async () => {
+  leaveButton.disabled = true;
+  leaveMessage.textContent = "Leaving…";
+
+  const { error } = await database.rpc("leave_household");
+
+  leaveButton.disabled = false;
+
+  if (error) {
+    leaveMessage.textContent =
+      error.code === "42501"
+        ? "Your partner has already left, so this log is yours. Refresh the page to see the latest."
+        : "We couldn't do that just now, so you're still sharing. Check your connection and try again.";
+    return;
+  }
+
+  // Take the shared dishes off the page, then load your new, empty log.
+  clearFoodLog();
+  await Promise.all([showDishes(), showPartnerSection()]);
+  monthHeading.focus();
+  if (!listMessage.textContent) {
+    listMessage.textContent = "You've left the shared log. This one is all yours.";
   }
 });
 
