@@ -366,7 +366,8 @@ summary {
   margin-top: 0;
 }
 
-/* "Edit this dish" has many boxes, so give each one room. */
+/* The edit forms have many boxes, so give each one room. */
+.home-meals .edit-meal label,
 #dish-list .edit-dish label {
   margin-top: var(--space);
 }

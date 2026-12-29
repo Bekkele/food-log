@@ -842,8 +842,121 @@ function createComparison(dish) {
   return { element, update };
 }
 
-// Builds one homemade meal, with its photo, details and ratings.
-function createHomeMealItem(dish, meal, onChange) {
+// Makes the boxes for a homemade meal. "We made it" and "Edit this version" both use them.
+// "idEnd" keeps each box's ID different. "meal" fills them in, or leave it out for empty boxes.
+function createMealFields(idEnd, photoLabel, meal = {}) {
+  return {
+    photo: createField("input", `made-photo-${idEnd}`, photoLabel, {
+      type: "file",
+      accept: "image/*",
+    }),
+    date: createField("input", `made-date-${idEnd}`, "Date you made it", {
+      type: "date",
+      max: getToday(),
+      value: meal.made_on ?? "",
+    }),
+    cost: createField("input", `made-cost-${idEnd}`, "What it cost to make (CAD)", {
+      type: "number",
+      min: 0,
+      max: 999999.99,
+      step: 0.01,
+      inputMode: "decimal",
+      value: meal.cost_cad ?? "",
+    }),
+    servings: createField("input", `made-servings-${idEnd}`, "Servings it made", {
+      type: "number",
+      min: 1,
+      max: 99,
+      step: 1,
+      inputMode: "numeric",
+      value: meal.servings ?? "",
+    }),
+    notes: createField("textarea", `made-notes-${idEnd}`, "Notes on your version", {
+      rows: 3,
+      maxLength: 1000,
+      value: meal.notes ?? "",
+    }),
+  };
+}
+
+// Reads those boxes, ready to save. The photo is uploaded separately.
+function readMealFields(fields) {
+  return {
+    made_on: getText(fields.date.input),
+    cost_cad: getNumber(fields.cost.input),
+    servings: getNumber(fields.servings.input),
+    notes: getText(fields.notes.input),
+  };
+}
+
+// Builds the "Edit this version" part of a homemade meal. Either of you can edit it.
+// "onEdit" runs once the changes are saved.
+function createEditMeal(name, meal, onEdit) {
+  const container = document.createElement("div");
+  const area = document.createElement("details");
+  const toggle = document.createElement("summary");
+  const editForm = document.createElement("form");
+  const saveButton = document.createElement("button");
+  const status = document.createElement("p");
+
+  area.className = "edit-meal";
+  toggle.textContent = "Edit this version";
+  toggle.setAttribute("aria-label", `Edit this version: ${name}`);
+  status.className = "edit-status";
+  status.setAttribute("role", "status");
+  saveButton.type = "submit";
+  saveButton.textContent = "Save changes";
+
+  const fields = createMealFields(meal.id, meal.photo_path ? "Swap the photo" : "Add a photo", meal);
+  for (const field of Object.values(fields)) {
+    editForm.append(field.label, field.input);
+  }
+  editForm.append(saveButton);
+  area.append(toggle, editForm);
+
+  editForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    saveButton.disabled = true;
+    status.textContent = "Saving…";
+
+    const changes = readMealFields(fields);
+    const photoFile = fields.photo.input.files[0];
+
+    try {
+      // Without a new photo, the old one stays.
+      if (photoFile) changes.photo_path = await uploadPhoto(photoFile);
+    } catch (error) {
+      status.textContent = error.message;
+      saveButton.disabled = false;
+      return;
+    }
+
+    // ".select().single()" makes sure a meal really was changed.
+    const { error } = await database
+      .from("home_meals")
+      .update(changes)
+      .eq("id", meal.id)
+      .select("id")
+      .single();
+
+    if (error) {
+      status.textContent = "That didn't save. What you typed is still here, so check your connection and try again.";
+      saveButton.disabled = false;
+      return;
+    }
+
+    lastUpload = { file: null, path: null };
+    Object.assign(meal, changes); // Updates our copy of the meal to match.
+    if (photoFile) meal.photoLink = (await getPhotoLinks([meal])).get(meal.photo_path);
+    onEdit(meal);
+  });
+
+  container.append(area, status);
+  return container;
+}
+
+// Builds one homemade meal, with its photo, details, ratings and edit form.
+function createHomeMealItem(dish, meal, onChange, onEdit) {
   const item = document.createElement("li");
   const name = meal.made_on
     ? `your homemade ${dish.dish} from ${meal.made_on}`
@@ -853,7 +966,10 @@ function createHomeMealItem(dish, meal, onChange) {
   addLine(item, "You made it!", "made-it");
   addLine(item, describeHomeMeal(meal));
   addLine(item, meal.notes, "notes");
-  item.append(createRating(meal, name, "home_ratings", "home_meal_id", onChange));
+  item.append(
+    createRating(meal, name, "home_ratings", "home_meal_id", onChange),
+    createEditMeal(name, meal, onEdit)
+  );
   return item;
 }
 
@@ -872,34 +988,12 @@ function createHomeMeals(dish, onChange) {
   mealList.setAttribute("aria-label", `Times you made ${dish.dish}`);
   status.setAttribute("role", "status");
 
-  const photo = createField("input", `made-photo-${dish.id}`, "Photo of your version", {
-    type: "file",
-    accept: "image/*",
-  });
-  const date = createField("input", `made-date-${dish.id}`, "Date you made it", { type: "date" });
-  const cost = createField("input", `made-cost-${dish.id}`, "What it cost to make (CAD)", {
-    type: "number",
-    min: 0,
-    max: 999999.99,
-    step: 0.01,
-    inputMode: "decimal",
-  });
-  const servings = createField("input", `made-servings-${dish.id}`, "Servings it made", {
-    type: "number",
-    min: 1,
-    max: 99,
-    step: 1,
-    inputMode: "numeric",
-  });
-  const notes = createField("textarea", `made-notes-${dish.id}`, "Notes on your version", {
-    rows: 3,
-    maxLength: 1000,
-  });
+  const fields = createMealFields(dish.id, "Photo of your version");
 
   saveButton.type = "submit";
   saveButton.textContent = "Save your version";
 
-  for (const field of [photo, date, cost, servings, notes]) {
+  for (const field of Object.values(fields)) {
     mealForm.append(field.label, field.input);
   }
   mealForm.append(saveButton);
@@ -911,16 +1005,25 @@ function createHomeMeals(dish, onChange) {
 
     // Each meal keeps the same item, so a comment you're halfway through typing isn't lost.
     for (const meal of dish.home_meals) {
-      meal.item ??= createHomeMealItem(dish, meal, onChange);
+      meal.item ??= createHomeMealItem(dish, meal, onChange, showEditedMeal);
     }
     mealList.replaceChildren(...sortHomeMeals(dish.home_meals).map((meal) => meal.item));
+  }
+
+  // Rebuilds one meal after it's edited, and brings people back to it.
+  function showEditedMeal(meal) {
+    meal.item = null;
+    showMeals(); // A new date can also move it up or down the list.
+    onChange();
+    meal.item.querySelector(".edit-status").textContent = "Changes saved.";
+    meal.item.querySelector(".edit-meal summary").focus();
   }
 
   // Start the date on today each time the form opens, and don't allow future dates.
   area.addEventListener("toggle", () => {
     if (!area.open) return;
-    date.input.max = getToday();
-    if (!date.input.value) date.input.value = getToday();
+    fields.date.input.max = getToday();
+    if (!fields.date.input.value) fields.date.input.value = getToday();
   });
 
   mealForm.addEventListener("submit", async (event) => {
@@ -928,14 +1031,8 @@ function createHomeMeals(dish, onChange) {
     saveButton.disabled = true;
     status.textContent = "Saving…";
 
-    const newMeal = {
-      dish_id: dish.id,
-      made_on: getText(date.input),
-      cost_cad: getNumber(cost.input),
-      servings: getNumber(servings.input),
-      notes: getText(notes.input),
-    };
-    const photoFile = photo.input.files[0];
+    const newMeal = { dish_id: dish.id, ...readMealFields(fields) };
+    const photoFile = fields.photo.input.files[0];
 
     try {
       if (photoFile) newMeal.photo_path = await uploadPhoto(photoFile);
