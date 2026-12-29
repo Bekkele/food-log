@@ -123,6 +123,7 @@ button.secondary {
 }
 
 /* Every photo gets the same shape, so the list looks tidy. */
+#home-list img,
 #dish-list img {
   display: block;
   width: 100%;
@@ -133,12 +134,14 @@ button.secondary {
 }
 
 /* Keeps the line breaks people type in their notes. */
+#home-list .notes,
 #dish-list .notes {
   margin-top: 0.5rem;
   white-space: pre-line;
 }
 
 /* Rating buttons */
+#home-list .rating-label,
 #dish-list .rating-label {
   margin-top: var(--space);
   font-weight: 600;
@@ -173,6 +176,7 @@ summary {
   cursor: pointer;
 }
 
+.home-meals details label,
 #dish-list details label {
   margin-top: 0;
 }
@@ -187,6 +191,54 @@ summary {
 #home-list details ul {
   margin: 0;
   padding-left: 1.25rem;
+}
+
+/* Each time you cooked a dish */
+.home-meals {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-meals li {
+  margin-top: var(--space);
+  padding-top: var(--space);
+  border-top: 1px solid var(--border);
+}
+
+.home-meals .made-it {
+  font-weight: 600;
+}
+
+/* The original and your version, side by side */
+.comparison {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space);
+  margin: var(--space) 0;
+}
+
+/* Without this, "display: grid" would show the comparison even when it's hidden. */
+.comparison[hidden] {
+  display: none;
+}
+
+.comparison h4 {
+  margin: 0 0 0.5rem;
+  line-height: 1.25;
+}
+
+#home-list .comparison img,
+#home-list .no-photo {
+  margin-bottom: 0.5rem;
+}
+
+.no-photo {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border: 1px dashed var(--border);
+  border-radius: 0.25rem;
 }
 
 #dish-list .suggestion {

@@ -118,11 +118,17 @@ function formatPrice(price) {
   return `$${price.toFixed(2)} CAD`;
 }
 
-// "$21.00 CAD · $4.00 CAD tip · 2026-12-20", leaving out anything that's missing.
+// "1 serving" or "4 servings"
+function formatServings(servings) {
+  return servings === 1 ? "1 serving" : `${servings} servings`;
+}
+
+// "$21.00 CAD · $4.00 CAD tip · 1 serving · 2026-12-20", leaving out anything that's missing.
 function describeDetails(dish) {
   const details = [];
   if (dish.price_cad !== null) details.push(formatPrice(dish.price_cad));
   if (dish.tip_cad !== null) details.push(`${formatPrice(dish.tip_cad)} tip`);
+  if (dish.servings) details.push(formatServings(dish.servings));
   if (dish.eaten_on) details.push(dish.eaten_on);
   return details.join(" · ");
 }
@@ -138,16 +144,16 @@ function addLine(item, text, className = "") {
 
 // Photos are private, so we ask Supabase for links that stop working after an hour.
 // Gives back a Map, so we can look up a photo's link by its path.
-async function getPhotoLinks(dishes) {
-  const paths = dishes.map((dish) => dish.photo_path).filter(Boolean);
+async function getPhotoLinks(items) {
+  const paths = items.map((item) => item.photo_path).filter(Boolean);
   if (paths.length === 0) return new Map();
 
   const { data } = await database.storage.from("dish-photos").createSignedUrls(paths, 3600);
   return new Map((data ?? []).map((photo) => [photo.path, photo.signedUrl]));
 }
 
-function addPhoto(item, dish, link) {
-  if (!dish.photo_path) return;
+function addPhoto(item, path, link, description) {
+  if (!path) return;
 
   if (!link) {
     addLine(item, "This photo didn't load. Refresh the page to try again.");
@@ -156,10 +162,15 @@ function addPhoto(item, dish, link) {
 
   const photo = document.createElement("img");
   photo.src = link;
-  photo.alt = `Photo of ${dish.dish}`;
+  photo.alt = description;
   photo.loading = "lazy"; // Waits to download until you scroll near it.
   item.append(photo);
 }
+
+// What we ask for with each homemade meal. "ratings:home_ratings" means
+// "get the home_ratings, but call them ratings", so they work like a dish's ratings.
+const HOME_MEAL_COLUMNS =
+  "id, made_on, cost_cad, servings, notes, photo_path, created_at, ratings:home_ratings(user_id, score, comment)";
 
 async function showDishes() {
   // Only show the loader when there are no dishes on the page yet.
@@ -174,11 +185,14 @@ async function showDishes() {
   // Newest meal first. For the same day, the latest one logged is on top.
   const { data: dishes, error } = await database
     .from("dishes")
-    .select("id, dish, restaurant, location, price_cad, tip_cad, eaten_on, notes, photo_path, recipe_url, ingredients, ratings(user_id, score, comment), saved_dishes(created_at)")
+    .select(`id, dish, restaurant, location, price_cad, tip_cad, servings, eaten_on, notes, photo_path, recipe_url, ingredients, ratings(user_id, score, comment), saved_dishes(created_at), home_meals(${HOME_MEAL_COLUMNS})`)
     .order("eaten_on", { ascending: false, nullsFirst: false }) // No date? Goes last.
     .order("created_at", { ascending: false });
 
-  const photoLinks = error ? new Map() : await getPhotoLinks(dishes);
+  // Get links for the restaurant photos and the homemade ones together.
+  const photoLinks = error
+    ? new Map()
+    : await getPhotoLinks(dishes.flatMap((dish) => [dish, ...dish.home_meals]));
 
   loader.hidden = true;
 
@@ -190,6 +204,10 @@ async function showDishes() {
   listMessage.textContent = "";
   emptyMessage.hidden = dishes.length > 0;
   dishList.replaceChildren();
+  for (const dish of dishes) {
+    dish.photoLink = photoLinks.get(dish.photo_path);
+    for (const meal of dish.home_meals) meal.photoLink = photoLinks.get(meal.photo_path);
+  }
   showHomeList(dishes);
 
   for (const dish of dishes) {
@@ -198,15 +216,18 @@ async function showDishes() {
     const name = document.createElement("h3");
     name.textContent = dish.dish;
 
-    addPhoto(item, dish, photoLinks.get(dish.photo_path));
+    addPhoto(item, dish.photo_path, dish.photoLink, `Photo of ${dish.dish}`);
     item.append(name);
     addLine(item, [dish.restaurant, dish.location].filter(Boolean).join(", "));
     addLine(item, describeDetails(dish));
     addLine(item, dish.notes, "notes");
 
-    // When your rating changes, check again whether to suggest making it at home.
     const homeChoice = createHomeChoice(dish, () => showHomeList(dishes));
-    item.append(createRating(dish, homeChoice.update), homeChoice.element);
+    const rating = createRating(dish, dish.dish, "ratings", "dish_id", () => {
+      homeChoice.update(); // Check again whether to suggest making it at home.
+      dish.updateComparison?.(); // Only dishes on the home list have a comparison.
+    });
+    item.append(rating, homeChoice.element);
     dishList.append(item);
   }
 }
@@ -219,10 +240,20 @@ function describeRating(rating) {
   return `${rating.score} out of 5. “${rating.comment}”`;
 }
 
-// Builds the rating part of one dish: five buttons, both ratings, and your comment.
-function createRating(dish, onRatingChange) {
-  let myRating = dish.ratings.find((rating) => rating.user_id === currentUserId);
-  const partnerRating = dish.ratings.find((rating) => rating.user_id !== currentUserId);
+function getMyRating(item) {
+  return item.ratings.find((rating) => rating.user_id === currentUserId);
+}
+
+function getPartnerRating(item) {
+  return item.ratings.find((rating) => rating.user_id !== currentUserId);
+}
+
+// Builds the rating part of a card: five buttons, both ratings, and your comment.
+// "item" is a dish or a homemade meal. "table" is where its ratings are kept,
+// and "idColumn" is the column there that says what was rated.
+function createRating(item, name, table, idColumn, onRatingChange) {
+  let myRating = getMyRating(item);
+  const partnerRating = getPartnerRating(item);
   let isSaving = false;
 
   const container = document.createElement("div");
@@ -235,10 +266,10 @@ function createRating(dish, onRatingChange) {
   label.className = "rating-label";
   label.textContent = "Your rating, from 1 (not for me) to 5 (loved it)";
 
-  // Tells screen readers that these buttons belong together, and to which dish.
+  // Tells screen readers that these buttons belong together, and to what.
   buttons.className = "rating-buttons";
   buttons.setAttribute("role", "group");
-  buttons.setAttribute("aria-label", `Your rating for ${dish.dish}`);
+  buttons.setAttribute("aria-label", `Your rating for ${name}`);
 
   partners.textContent = `Your partner: ${describeRating(partnerRating)}`;
 
@@ -253,13 +284,13 @@ function createRating(dish, onRatingChange) {
   const commentInput = document.createElement("input");
   const commentButton = document.createElement("button");
 
-  commentInput.id = `comment-${dish.id}`;
+  commentInput.id = `comment-${item.id}`;
   commentInput.type = "text";
   commentInput.maxLength = 200;
   commentInput.autocomplete = "off";
   commentInput.value = myRating?.comment ?? "";
   commentLabel.htmlFor = commentInput.id;
-  commentLabel.textContent = `Your comment on ${dish.dish}`;
+  commentLabel.textContent = `Your comment on ${name}`;
   commentButton.type = "submit";
   commentButton.className = "secondary";
   commentButton.textContent = "Save comment";
@@ -274,7 +305,7 @@ function createRating(dish, onRatingChange) {
     }
     mine.textContent = `You: ${describeRating(myRating)}`;
 
-    // A comment goes with a rating, so you rate the dish first.
+    // A comment goes with a rating, so you rate it first.
     commentArea.hidden = !myRating;
     commentToggle.textContent = myRating?.comment ? "Edit your comment" : "Add a comment";
   }
@@ -286,8 +317,8 @@ function createRating(dish, onRatingChange) {
 
     // "Upsert" adds your rating, or updates it if you already have one.
     const { error } = await database
-      .from("ratings")
-      .upsert({ dish_id: dish.id, score }, { onConflict: "dish_id,user_id" });
+      .from(table)
+      .upsert({ [idColumn]: item.id, score }, { onConflict: `${idColumn},user_id` });
 
     isSaving = false;
 
@@ -296,8 +327,9 @@ function createRating(dish, onRatingChange) {
       return;
     }
 
-    myRating = { ...myRating, score }; // Keeps your comment and changes the score.
-    dish.ratings = partnerRating ? [myRating, partnerRating] : [myRating];
+    // Keeps your comment and changes the score.
+    myRating = { ...myRating, user_id: currentUserId, score };
+    item.ratings = partnerRating ? [myRating, partnerRating] : [myRating];
     status.textContent = "Rating saved.";
     showRating();
     onRatingChange();
@@ -312,9 +344,9 @@ function createRating(dish, onRatingChange) {
     // Saving an empty box removes your comment.
     const comment = commentInput.value.trim() || null;
     const { error } = await database
-      .from("ratings")
+      .from(table)
       .update({ comment })
-      .eq("dish_id", dish.id)
+      .eq(idColumn, item.id)
       .eq("user_id", currentUserId);
 
     isSaving = false;
@@ -502,9 +534,228 @@ function createHomeCard(dish) {
     editToggle.focus(); // The form just closed, so keep keyboard users in place.
   });
 
+  const comparison = createComparison(dish);
+  dish.updateComparison = comparison.update; // So a new restaurant rating shows up here too.
+
   showRecipe();
-  card.append(heading, recipeLine, ingredientsArea, copyButton, editArea, status);
+  card.append(
+    heading,
+    comparison.element,
+    recipeLine,
+    ingredientsArea,
+    copyButton,
+    editArea,
+    status,
+    createHomeMeals(dish, comparison.update)
+  );
   return card;
+}
+
+// ---------- We made it ----------
+
+// Makes a labelled form field. "settings" are its extras, like { type: "number", min: 0 }.
+function createField(tag, id, labelText, settings) {
+  const label = document.createElement("label");
+  label.htmlFor = id;
+  label.textContent = labelText;
+
+  const input = document.createElement(tag);
+  input.id = id;
+  Object.assign(input, settings);
+  return { label, input };
+}
+
+// "2026-12-28 · $12.00 CAD · 4 servings", leaving out anything that's missing.
+function describeHomeMeal(meal) {
+  const details = [];
+  if (meal.made_on) details.push(meal.made_on);
+  if (meal.cost_cad !== null) details.push(`${formatPrice(meal.cost_cad)} to make`);
+  if (meal.servings) details.push(formatServings(meal.servings));
+  return details.join(" · ");
+}
+
+// Newest first. Meals without a date go last.
+function sortHomeMeals(meals) {
+  return [...meals].sort(
+    (a, b) =>
+      (b.made_on ?? "").localeCompare(a.made_on ?? "") || b.created_at.localeCompare(a.created_at)
+  );
+}
+
+// Builds one side of the comparison: a photo and both ratings.
+// "item" is the restaurant dish or the homemade meal.
+function createComparisonSide(title, item, photoDescription) {
+  const side = document.createElement("div");
+  const heading = document.createElement("h4");
+  heading.textContent = title;
+  side.append(heading);
+
+  // A box the same size as a photo keeps the two sides lined up.
+  if (item.photo_path) addPhoto(side, item.photo_path, item.photoLink, photoDescription);
+  else addLine(side, "No photo", "no-photo");
+
+  const myScore = getMyRating(item)?.score;
+  const partnerScore = getPartnerRating(item)?.score;
+  addLine(side, `You: ${myScore ? `${myScore} out of 5` : "not rated yet"}`);
+  addLine(side, `Your partner: ${partnerScore ? `${partnerScore} out of 5` : "not rated yet"}`);
+  return side;
+}
+
+// Shows the restaurant dish beside the latest version you made.
+function createComparison(dish) {
+  const element = document.createElement("div");
+  element.className = "comparison";
+
+  function update() {
+    const [latestMeal] = sortHomeMeals(dish.home_meals);
+    element.hidden = !latestMeal; // Nothing to compare until you've made it.
+    if (!latestMeal) return;
+
+    element.replaceChildren(
+      createComparisonSide("The original", dish, `Photo of the original ${dish.dish}`),
+      createComparisonSide(
+        dish.home_meals.length > 1 ? "Your latest version" : "Your version",
+        latestMeal,
+        `Photo of your homemade ${dish.dish}`
+      )
+    );
+  }
+
+  update();
+  return { element, update };
+}
+
+// Builds one homemade meal, with its photo, details and ratings.
+function createHomeMealItem(dish, meal, onChange) {
+  const item = document.createElement("li");
+  const name = meal.made_on
+    ? `your homemade ${dish.dish} from ${meal.made_on}`
+    : `your homemade ${dish.dish}`;
+
+  addPhoto(item, meal.photo_path, meal.photoLink, `Photo of ${name}`);
+  addLine(item, "You made it!", "made-it");
+  addLine(item, describeHomeMeal(meal));
+  addLine(item, meal.notes, "notes");
+  item.append(createRating(meal, name, "home_ratings", "home_meal_id", onChange));
+  return item;
+}
+
+// Builds the homemade part of a card: every time you've cooked it, and a form to add another.
+// "onChange" runs when there's a new meal or a new rating.
+function createHomeMeals(dish, onChange) {
+  const container = document.createElement("div");
+  const mealList = document.createElement("ul");
+  const area = document.createElement("details");
+  const toggle = document.createElement("summary");
+  const mealForm = document.createElement("form");
+  const saveButton = document.createElement("button");
+  const status = document.createElement("p");
+
+  mealList.className = "home-meals";
+  mealList.setAttribute("aria-label", `Times you made ${dish.dish}`);
+  status.setAttribute("role", "status");
+
+  const photo = createField("input", `made-photo-${dish.id}`, "Photo of your version", {
+    type: "file",
+    accept: "image/*",
+  });
+  const date = createField("input", `made-date-${dish.id}`, "Date you made it", { type: "date" });
+  const cost = createField("input", `made-cost-${dish.id}`, "What it cost to make (CAD)", {
+    type: "number",
+    min: 0,
+    max: 999999.99,
+    step: 0.01,
+    inputMode: "decimal",
+  });
+  const servings = createField("input", `made-servings-${dish.id}`, "Servings it made", {
+    type: "number",
+    min: 1,
+    max: 99,
+    step: 1,
+    inputMode: "numeric",
+  });
+  const notes = createField("textarea", `made-notes-${dish.id}`, "Notes on your version", {
+    rows: 3,
+    maxLength: 1000,
+  });
+
+  saveButton.type = "submit";
+  saveButton.textContent = "Save your version";
+
+  for (const field of [photo, date, cost, servings, notes]) {
+    mealForm.append(field.label, field.input);
+  }
+  mealForm.append(saveButton);
+  area.append(toggle, mealForm);
+
+  function showMeals() {
+    mealList.hidden = dish.home_meals.length === 0;
+    toggle.textContent = dish.home_meals.length === 0 ? "We made it" : "We made it again";
+
+    // Each meal keeps the same item, so a comment you're halfway through typing isn't lost.
+    for (const meal of dish.home_meals) {
+      meal.item ??= createHomeMealItem(dish, meal, onChange);
+    }
+    mealList.replaceChildren(...sortHomeMeals(dish.home_meals).map((meal) => meal.item));
+  }
+
+  // Start the date on today each time the form opens, and don't allow future dates.
+  area.addEventListener("toggle", () => {
+    if (!area.open) return;
+    date.input.max = getToday();
+    if (!date.input.value) date.input.value = getToday();
+  });
+
+  mealForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    saveButton.disabled = true;
+    status.textContent = "Saving…";
+
+    const newMeal = {
+      dish_id: dish.id,
+      made_on: getText(date.input),
+      cost_cad: getNumber(cost.input),
+      servings: getNumber(servings.input),
+      notes: getText(notes.input),
+    };
+    const photoFile = photo.input.files[0];
+
+    try {
+      if (photoFile) newMeal.photo_path = await uploadPhoto(photoFile);
+    } catch (error) {
+      status.textContent = error.message;
+      saveButton.disabled = false;
+      return;
+    }
+
+    // ".select().single()" gives back the saved meal, so we can show it straight away.
+    const { data: meal, error } = await database
+      .from("home_meals")
+      .insert(newMeal)
+      .select(HOME_MEAL_COLUMNS)
+      .single();
+
+    saveButton.disabled = false;
+
+    if (error) {
+      status.textContent = "That didn't save. What you typed is still here, so check your connection and try again.";
+      return;
+    }
+
+    lastUpload = { file: null, path: null };
+    meal.photoLink = (await getPhotoLinks([meal])).get(meal.photo_path);
+    dish.home_meals.push(meal);
+    mealForm.reset();
+    status.textContent = "Saved! Nice work, chefs. How did it turn out? Add your rating above.";
+    showMeals();
+    onChange();
+    area.open = false;
+    toggle.focus(); // The form just closed, so keep keyboard users in place.
+  });
+
+  showMeals();
+  container.append(mealList, area, status);
+  return container;
 }
 
 // Builds the button that adds a dish to the list or takes it off,
@@ -614,7 +865,7 @@ async function uploadPhoto(file) {
     throw new Error("Your photo didn't upload. Check your connection and try again.");
   }
   if (!household) {
-    throw new Error("This account isn't linked to a household yet, so the dish wasn't saved.");
+    throw new Error("This account isn't linked to a household yet, so nothing was saved.");
   }
 
   const path = `${household.id}/${crypto.randomUUID()}.jpg`;
@@ -654,6 +905,7 @@ form.addEventListener("submit", async (event) => {
     eaten_on: getText(fields.date),
     price_cad: getNumber(fields.price),
     tip_cad: getNumber(fields.tip),
+    servings: getNumber(fields.servings),
     notes: getText(fields.notes),
   };
   const photo = fields.photo.files[0];
