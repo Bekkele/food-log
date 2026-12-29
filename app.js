@@ -601,7 +601,48 @@ function createComparisonSide(title, item, photoDescription) {
   return side;
 }
 
-// Shows the restaurant dish beside the latest version you made.
+// Works out what you saved by cooking: the restaurant price plus tip, minus what yours cost.
+// The restaurant cost is scaled to the number of servings you made, so it's a fair match.
+// Gives back null if a cost or a number of servings is missing. No tip counts as $0.
+function getSaving(dish, meal) {
+  if (dish.price_cad === null || meal.cost_cad === null) return null;
+  if (!dish.servings || !meal.servings) return null;
+
+  const restaurantPerServing = (dish.price_cad + (dish.tip_cad ?? 0)) / dish.servings;
+  // Work in whole cents, because computers can be slightly off with decimals.
+  const restaurantCents = Math.round(restaurantPerServing * meal.servings * 100);
+  const homeCents = Math.round(meal.cost_cad * 100);
+  return { restaurantCost: restaurantCents / 100, amount: (restaurantCents - homeCents) / 100 };
+}
+
+// Adds the saving under the comparison, with the two costs so you can check the sum.
+function addSaving(element, dish, meal) {
+  const saving = getSaving(dish, meal);
+  if (!saving) return;
+
+  const box = document.createElement("div");
+  box.className = "saving";
+
+  if (saving.amount > 0) {
+    addLine(box, `🎉 You saved ${formatPrice(saving.amount)}!`, "saving-amount");
+  } else if (saving.amount === 0) {
+    addLine(box, "Yours cost the same as eating out, and you made it yourselves!", "saving-amount");
+  } else {
+    addLine(
+      box,
+      `Yours cost ${formatPrice(-saving.amount)} more this time. A homemade meal together is still a treat.`,
+      "saving-amount"
+    );
+  }
+
+  addLine(
+    box,
+    `For ${formatServings(meal.servings)}: ${formatPrice(saving.restaurantCost)} at the restaurant${dish.tip_cad ? " with tip" : ""}, ${formatPrice(meal.cost_cad)} at home.`
+  );
+  element.append(box);
+}
+
+// Shows the restaurant dish beside the latest version you made, and what you saved.
 function createComparison(dish) {
   const element = document.createElement("div");
   element.className = "comparison";
@@ -619,6 +660,7 @@ function createComparison(dish) {
         `Photo of your homemade ${dish.dish}`
       )
     );
+    addSaving(element, dish, latestMeal);
   }
 
   update();

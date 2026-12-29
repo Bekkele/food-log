@@ -241,6 +241,21 @@ summary {
   border-radius: 0.25rem;
 }
 
+/* What you saved. It stretches across both sides of the comparison. */
+.saving {
+  grid-column: 1 / -1;
+  padding: var(--space);
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--background);
+}
+
+.saving-amount {
+  color: var(--accent);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
 #dish-list .suggestion {
   color: var(--accent);
   font-weight: 600;
