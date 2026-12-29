@@ -267,9 +267,143 @@ async function showDishes() {
       homeChoice.update(); // Check again whether to suggest making it at home.
       dish.updateComparison?.(); // Only dishes on the home list have a comparison.
     });
-    item.append(rating, homeChoice.element);
+    item.append(rating, homeChoice.element, createEditDish(dish));
     dishList.append(item);
   }
+}
+
+// ---------- Editing a dish ----------
+
+// Builds the "Edit this dish" part of a card. It has the same boxes as "Log a dish",
+// already filled in. Either of you can edit a dish.
+function createEditDish(dish) {
+  const container = document.createElement("div");
+  const area = document.createElement("details");
+  const toggle = document.createElement("summary");
+  const editForm = document.createElement("form");
+  const saveButton = document.createElement("button");
+  const status = document.createElement("p");
+
+  area.className = "edit-dish";
+  toggle.textContent = "Edit this dish";
+  toggle.setAttribute("aria-label", `Edit this dish: ${dish.dish}`);
+  status.className = "edit-status";
+  status.setAttribute("role", "status");
+  saveButton.type = "submit";
+  saveButton.textContent = "Save changes";
+
+  const money = { type: "number", min: 0, max: 999999.99, step: 0.01, inputMode: "decimal" };
+  const shortText = { type: "text", maxLength: 100, autocomplete: "off" };
+
+  const photo = createField(
+    "input",
+    `edit-photo-${dish.id}`,
+    dish.photo_path ? "Swap the photo" : "Add a photo",
+    { type: "file", accept: "image/*" }
+  );
+  const name = createField("input", `edit-name-${dish.id}`, "Dish name (required)", {
+    ...shortText,
+    pattern: ".*\\S.*", // At least one character that isn't a space.
+    title: "Enter the dish's name",
+    required: true,
+    value: dish.dish,
+  });
+  const restaurant = createField("input", `edit-restaurant-${dish.id}`, "Restaurant", {
+    ...shortText,
+    value: dish.restaurant ?? "",
+  });
+  const location = createField("input", `edit-location-${dish.id}`, "Location", {
+    ...shortText,
+    value: dish.location ?? "",
+  });
+  const date = createField("input", `edit-date-${dish.id}`, "Date you ate it", {
+    type: "date",
+    max: getToday(),
+    value: dish.eaten_on ?? "",
+  });
+  const price = createField("input", `edit-price-${dish.id}`, "Price (CAD)", {
+    ...money,
+    value: dish.price_cad ?? "",
+  });
+  const tip = createField("input", `edit-tip-${dish.id}`, "Tip (CAD)", {
+    ...money,
+    value: dish.tip_cad ?? "",
+  });
+  const servings = createField("input", `edit-servings-${dish.id}`, "Servings this price covered", {
+    type: "number",
+    min: 1,
+    max: 99,
+    step: 1,
+    inputMode: "numeric",
+    value: dish.servings ?? "",
+  });
+  const notes = createField("textarea", `edit-notes-${dish.id}`, "Notes", {
+    rows: 3,
+    maxLength: 1000,
+    value: dish.notes ?? "",
+  });
+
+  for (const field of [photo, name, restaurant, location, date, price, tip, servings, notes]) {
+    editForm.append(field.label, field.input);
+  }
+  editForm.append(saveButton);
+  area.append(toggle, editForm);
+
+  editForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    saveButton.disabled = true;
+    status.textContent = "Saving…";
+
+    const changes = {
+      dish: getText(name.input),
+      restaurant: getText(restaurant.input),
+      location: getText(location.input),
+      eaten_on: getText(date.input),
+      price_cad: getNumber(price.input),
+      tip_cad: getNumber(tip.input),
+      servings: getNumber(servings.input),
+      notes: getText(notes.input),
+    };
+    const photoFile = photo.input.files[0];
+
+    try {
+      // Without a new photo, the old one stays.
+      if (photoFile) changes.photo_path = await uploadPhoto(photoFile);
+    } catch (error) {
+      status.textContent = error.message;
+      saveButton.disabled = false;
+      return;
+    }
+
+    // ".select().single()" makes sure a dish really was changed.
+    const { error } = await database
+      .from("dishes")
+      .update(changes)
+      .eq("id", dish.id)
+      .select("id")
+      .single();
+
+    saveButton.disabled = false;
+
+    if (error) {
+      status.textContent = "That didn't save. What you typed is still here, so check your connection and try again.";
+      return;
+    }
+
+    lastUpload = { file: null, path: null };
+    area.open = false;
+
+    // A new date can move the dish, and its name shows in other places, so load everything again.
+    await showDishes();
+
+    // The card was just rebuilt, so find the new one and bring people back to it.
+    const card = document.querySelector(`#dish-${dish.id}`);
+    card.querySelector(".edit-status").textContent = "Changes saved.";
+    card.querySelector(".edit-dish summary").focus();
+  });
+
+  container.append(area, status);
+  return container;
 }
 
 // ---------- Ratings ----------

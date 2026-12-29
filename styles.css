@@ -366,6 +366,11 @@ summary {
   margin-top: 0;
 }
 
+/* "Edit this dish" has many boxes, so give each one room. */
+#dish-list .edit-dish label {
+  margin-top: var(--space);
+}
+
 /* Recipe links */
 #home-list a,
 #cookbook-list a {
