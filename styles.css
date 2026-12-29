@@ -79,6 +79,11 @@ textarea {
   margin: 0.25rem 0 0;
 }
 
+/* The bot check, on the rare times it needs a tick */
+.bot-check:not(:empty) {
+  margin-top: var(--space);
+}
+
 /* Stops iPhones from making the date field wider than the others. */
 input[type="date"] {
   appearance: none;

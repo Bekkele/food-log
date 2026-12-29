@@ -8,6 +8,7 @@ A shared food log for couples: log a restaurant dish, each rate it, and save the
 
 - Plain HTML, CSS and JavaScript
 - Supabase (sign-in, database and private photo storage)
+- Cloudflare Turnstile (checks for bots when you sign in, sign up or reset a password)
 - GitHub Pages: https://bekkele.github.io/food-log/
 
 ## Open it

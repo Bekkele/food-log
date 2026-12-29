@@ -11,6 +11,11 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_SWnAVwHf-Xpa_Obd5GXmhA_n4EN_DXR
 // It must also be on the allowed list in Supabase (Authentication > URL Configuration).
 const SITE_URL = "https://bekkele.github.io/food-log/";
 
+// Cloudflare Turnstile's "site key", for checking that people aren't bots.
+// It's made to be public. Its partner, the secret key, belongs only in Supabase.
+// While this is empty, the check is off.
+const TURNSTILE_SITE_KEY = "0x4AAAAAAHHEG5kfP76vH_hL";
+
 // Supabase adds details to the end of our web address when someone opens a link:
 // what kind of link it was, or an error if it has expired.
 // We read them first, because Supabase's library may tidy the address up.
@@ -95,7 +100,7 @@ let currentUserId = null;
 // Your household's dishes, kept here so the Journal and Cookbook can use them too.
 let allDishes = [];
 
-// ---------- Signing in and out ----------
+// ---------- Switching between the parts of the page ----------
 
 // Shows one part of the page and hides the others.
 function showOnly(part) {
@@ -136,12 +141,64 @@ async function showFoodLog(user) {
   await Promise.all([showDishes(), showPartnerSection()]);
 }
 
+// ---------- Checking for bots ----------
+
+const BOT_CHECK_FAILED =
+  "We couldn't check that you're not a bot. Refresh the page and try again. " +
+  "If you use an ad blocker, try turning it off for Food Log.";
+
+// If Cloudflare hasn't answered by then, we stop, so the form never gets stuck.
+const BOT_CHECK_SECONDS = 30;
+
+// Asks Cloudflare whether this looks like a person. Most people see nothing.
+// Gives back a one-time token for Supabase, or null if the check didn't work.
+async function checkForBots(form, message) {
+  if (!TURNSTILE_SITE_KEY) return ""; // The check is off.
+
+  const waitingMessage = message.textContent;
+  let widget;
+  let timer;
+
+  try {
+    const token = await new Promise((resolve, reject) => {
+      timer = setTimeout(reject, BOT_CHECK_SECONDS * 1000);
+      // If Cloudflare's script didn't load, this line fails and we go to "catch".
+      widget = turnstile.render(form.querySelector(".bot-check"), {
+        sitekey: TURNSTILE_SITE_KEY,
+        appearance: "interaction-only", // Stay hidden unless we need the person.
+        size: "flexible",
+        theme: "light",
+        callback: resolve,
+        "error-callback": reject,
+        "unsupported-callback": reject, // The browser is too old for the check.
+        "before-interactive-callback": () => {
+          clearTimeout(timer); // People can take their time.
+          message.textContent = "One quick check: tick the box above to show you're human.";
+        },
+      });
+    });
+    message.textContent = waitingMessage;
+    return token;
+  } catch {
+    message.textContent = BOT_CHECK_FAILED;
+    return null;
+  } finally {
+    clearTimeout(timer);
+    // Each token works once, so we start fresh every time.
+    if (widget) turnstile.remove(widget);
+  }
+}
+
+// ---------- Signing in ----------
+
 function describeSignInError(error) {
   switch (error.code) {
     case "invalid_credentials":
       return "That email and password don't match. Please try again.";
     case "email_not_confirmed":
       return "Your email isn't confirmed yet. Tap the link we emailed you, then sign in.";
+    case "captcha_failed":
+      return BOT_CHECK_FAILED;
     default:
       return "We couldn't sign you in just now. Check your connection and try again.";
   }
@@ -154,9 +211,16 @@ signInForm.addEventListener("submit", async (event) => {
   button.disabled = true; // Prevents a double tap from sending twice.
   signInMessage.textContent = "Signing in…";
 
+  const captchaToken = await checkForBots(signInForm, signInMessage);
+  if (captchaToken === null) {
+    button.disabled = false;
+    return;
+  }
+
   const { data, error } = await database.auth.signInWithPassword({
     email: signInForm.elements.email.value.trim(),
     password: signInForm.elements.password.value,
+    options: { captchaToken },
   });
 
   button.disabled = false;
@@ -204,6 +268,8 @@ function describeSignUpError(error) {
       return "That email address doesn't look right. Check it and try again.";
     case "signup_disabled":
       return "Food Log isn't open to new accounts yet. Please check back soon.";
+    case "captcha_failed":
+      return BOT_CHECK_FAILED;
     case "over_email_send_rate_limit":
     case "over_request_rate_limit":
       return "We can't send more emails right now. Please try again in an hour.";
@@ -220,10 +286,16 @@ signUpForm.addEventListener("submit", async (event) => {
   button.disabled = true;
   signUpMessage.textContent = "Creating your account…";
 
+  const captchaToken = await checkForBots(signUpForm, signUpMessage);
+  if (captchaToken === null) {
+    button.disabled = false;
+    return;
+  }
+
   const { error } = await database.auth.signUp({
     email,
     password: signUpForm.elements.password.value,
-    options: { emailRedirectTo: SITE_URL },
+    options: { emailRedirectTo: SITE_URL, captchaToken },
   });
 
   button.disabled = false;
@@ -263,6 +335,18 @@ forgotBackButton.addEventListener("click", () => {
   signInForm.elements.email.focus();
 });
 
+function describeForgotError(error) {
+  switch (error.code) {
+    case "captcha_failed":
+      return BOT_CHECK_FAILED;
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "We can't send more emails right now. Please try again in an hour.";
+    default:
+      return "We couldn't send the link just now. Check your email address and connection, then try again.";
+  }
+}
+
 forgotForm.addEventListener("submit", async (event) => {
   event.preventDefault();
 
@@ -271,15 +355,21 @@ forgotForm.addEventListener("submit", async (event) => {
   button.disabled = true;
   forgotMessage.textContent = "Sending your link…";
 
-  const { error } = await database.auth.resetPasswordForEmail(email, { redirectTo: SITE_URL });
+  const captchaToken = await checkForBots(forgotForm, forgotMessage);
+  if (captchaToken === null) {
+    button.disabled = false;
+    return;
+  }
+
+  const { error } = await database.auth.resetPasswordForEmail(email, {
+    redirectTo: SITE_URL,
+    captchaToken,
+  });
 
   button.disabled = false;
 
   if (error) {
-    const isTooMany = ["over_email_send_rate_limit", "over_request_rate_limit"].includes(error.code);
-    forgotMessage.textContent = isTooMany
-      ? "We can't send more emails right now. Please try again in an hour."
-      : "We couldn't send the link just now. Check your email address and connection, then try again.";
+    forgotMessage.textContent = describeForgotError(error);
     return;
   }
 

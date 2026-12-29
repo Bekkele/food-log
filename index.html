@@ -8,6 +8,8 @@
   <!-- "defer" runs the scripts in order, after the page has loaded -->
   <!-- Supabase's library. "integrity" blocks the file if anyone tampers with it. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js" integrity="sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p" crossorigin="anonymous" defer></script>
+  <!-- Cloudflare Turnstile, our bot check. It must come straight from Cloudflare, so there's no "integrity" here. -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -31,6 +33,8 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
 
+        <!-- Stays empty unless the bot check needs you to tick a box -->
+        <div class="bot-check"></div>
         <button type="submit">Sign in</button>
       </form>
 
@@ -51,6 +55,7 @@
         <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-hint" required>
         <p id="password-hint" class="hint">At least 8 characters.</p>
 
+        <div class="bot-check"></div>
         <button type="submit">Create account</button>
       </form>
 
@@ -68,6 +73,7 @@
         <label for="forgot-email">Email</label>
         <input id="forgot-email" name="email" type="email" autocomplete="username" required>
 
+        <div class="bot-check"></div>
         <button type="submit">Send the link</button>
       </form>
 
