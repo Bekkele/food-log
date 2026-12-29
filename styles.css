@@ -74,6 +74,11 @@ textarea {
   color: var(--text);
 }
 
+/* A short tip under a field */
+.hint {
+  margin: 0.25rem 0 0;
+}
+
 /* Stops iPhones from making the date field wider than the others. */
 input[type="date"] {
   appearance: none;

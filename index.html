@@ -35,6 +35,26 @@
       </form>
 
       <p id="sign-in-message" role="status"></p>
+      <button id="show-sign-up" class="secondary" type="button">New here? Create an account</button>
+    </section>
+
+    <!-- Shown when you tap "Create an account" -->
+    <section id="sign-up-section" aria-labelledby="sign-up-heading" hidden>
+      <h2 id="sign-up-heading" tabindex="-1">Create your account</h2>
+
+      <form id="sign-up-form">
+        <label for="new-email">Email</label>
+        <input id="new-email" name="email" type="email" autocomplete="username" required>
+
+        <label for="new-password">Password</label>
+        <input id="new-password" name="password" type="password" autocomplete="new-password" minlength="8" aria-describedby="password-hint" required>
+        <p id="password-hint" class="hint">At least 8 characters.</p>
+
+        <button type="submit">Create account</button>
+      </form>
+
+      <p id="sign-up-message" role="status"></p>
+      <button id="show-sign-in" class="secondary" type="button">Have an account? Sign in</button>
     </section>
 
     <!-- Shown when you're signed in -->

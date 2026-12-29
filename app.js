@@ -6,12 +6,27 @@
 const SUPABASE_URL = "https://kmjelvwxushqxjevqcvh.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_SWnAVwHf-Xpa_Obd5GXmhA_n4EN_DXR";
 
+// The link in the "confirm your email" message brings people back here.
+// It must also be on the allowed list in Supabase (Authentication > URL Configuration).
+const SITE_URL = "https://bekkele.github.io/food-log/";
+
+// If that link has expired, Supabase adds the reason to the end of our web address.
+// We read it first, because Supabase's library may tidy the address up.
+const linkError = new URLSearchParams(window.location.hash.slice(1)).get("error_code");
+
 const database = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const signInSection = document.querySelector("#sign-in-section");
 const signInForm = document.querySelector("#sign-in-form");
 const signInMessage = document.querySelector("#sign-in-message");
+const showSignUpButton = document.querySelector("#show-sign-up");
 const signOutButton = document.querySelector("#sign-out");
+
+const signUpSection = document.querySelector("#sign-up-section");
+const signUpHeading = document.querySelector("#sign-up-heading");
+const signUpForm = document.querySelector("#sign-up-form");
+const signUpMessage = document.querySelector("#sign-up-message");
+const showSignInButton = document.querySelector("#show-sign-in");
 
 const foodLog = document.querySelector("#food-log");
 const formHeading = document.querySelector("#form-heading");
@@ -54,6 +69,7 @@ let allDishes = [];
 function showSignIn() {
   foodLog.hidden = true;
   signOutButton.hidden = true;
+  signUpSection.hidden = true;
   signInSection.hidden = false;
 
   // Clear the last person's dishes and messages from the page.
@@ -76,10 +92,22 @@ function showSignIn() {
 async function showFoodLog(user) {
   currentUserId = user.id;
   signInSection.hidden = true;
+  signUpSection.hidden = true;
   signOutButton.hidden = false;
   foodLog.hidden = false;
   setDateToToday();
   await showDishes();
+}
+
+function describeSignInError(error) {
+  switch (error.code) {
+    case "invalid_credentials":
+      return "That email and password don't match. Please try again.";
+    case "email_not_confirmed":
+      return "Your email isn't confirmed yet. Tap the link we emailed you, then sign in.";
+    default:
+      return "We couldn't sign you in just now. Check your connection and try again.";
+  }
 }
 
 signInForm.addEventListener("submit", async (event) => {
@@ -97,10 +125,7 @@ signInForm.addEventListener("submit", async (event) => {
   button.disabled = false;
 
   if (error) {
-    signInMessage.textContent =
-      error.code === "invalid_credentials"
-        ? "That email and password don't match. Please try again."
-        : "We couldn't sign you in just now. Check your connection and try again.";
+    signInMessage.textContent = describeSignInError(error);
     return;
   }
 
@@ -115,6 +140,72 @@ signOutButton.addEventListener("click", async () => {
   await database.auth.signOut({ scope: "local" });
   showSignIn();
   signInForm.elements.email.focus();
+});
+
+// ---------- Creating an account ----------
+
+showSignUpButton.addEventListener("click", () => {
+  signInSection.hidden = true;
+  signUpSection.hidden = false;
+  signUpForm.hidden = false;
+  signInMessage.textContent = "";
+  signUpMessage.textContent = "";
+  signUpHeading.textContent = "Create your account";
+  signUpForm.elements.email.focus();
+});
+
+showSignInButton.addEventListener("click", () => {
+  signUpForm.reset();
+  showSignIn();
+  signInForm.elements.email.focus();
+});
+
+function describeSignUpError(error) {
+  switch (error.code) {
+    case "weak_password":
+      return "That password is too easy to guess. Try a longer one, with at least 8 characters.";
+    case "email_address_invalid":
+      return "That email address doesn't look right. Check it and try again.";
+    case "signup_disabled":
+      return "Food Log isn't open to new accounts yet. Please check back soon.";
+    case "over_email_send_rate_limit":
+    case "over_request_rate_limit":
+      return "We can't send more emails right now. Please try again in an hour.";
+    default:
+      return "We couldn't create your account just now. Check your connection and try again.";
+  }
+}
+
+signUpForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const button = signUpForm.querySelector("button");
+  const email = signUpForm.elements.email.value.trim();
+  button.disabled = true;
+  signUpMessage.textContent = "Creating your account…";
+
+  const { error } = await database.auth.signUp({
+    email,
+    password: signUpForm.elements.password.value,
+    options: { emailRedirectTo: SITE_URL },
+  });
+
+  button.disabled = false;
+
+  if (error) {
+    signUpMessage.textContent = describeSignUpError(error);
+    return;
+  }
+
+  // Supabase doesn't tell us if the email already has an account. That keeps
+  // people's accounts private, so this message has to work either way.
+  signUpForm.reset();
+  signUpForm.hidden = true;
+  signUpHeading.textContent = "Check your email";
+  signUpMessage.textContent =
+    `If ${email} is new here, we've sent it a link. Tap the link to finish and start your food log. ` +
+    "Can't see it? Check your spam folder. If you already have an account, sign in instead.";
+  signUpHeading.focus();
 });
 
 // ---------- Loader ----------
@@ -1600,6 +1691,14 @@ async function start() {
     await showFoodLog(data.session.user);
   } else {
     showSignIn();
+
+    if (linkError) {
+      signInMessage.textContent =
+        "That link has expired or was already used. Try signing in. If that doesn't work, " +
+        "create your account again with the same email and password, and we'll send a new link.";
+      // Tidy the address, so the message doesn't come back after a refresh.
+      history.replaceState(null, "", window.location.pathname);
+    }
   }
 }
 
