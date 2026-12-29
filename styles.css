@@ -279,6 +279,13 @@ button.secondary {
   margin-top: 0.5rem;
 }
 
+/* Invite code: big and spaced out, so it's easy to read aloud */
+#invite-code {
+  font-size: 1.25rem;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
 /* The lists of dish cards */
 #home-list,
 #cookbook-list,

@@ -52,6 +52,16 @@ const calendarDays = document.querySelector("#calendar-days");
 const dayDishes = document.querySelector("#day-dishes");
 const dayDetails = document.querySelector("#day-details");
 const logFirstDishButton = document.querySelector("#log-first-dish");
+const partnerSection = document.querySelector("#partner-section");
+const inviteDetails = document.querySelector("#invite-details");
+const inviteCode = document.querySelector("#invite-code");
+const inviteExpiry = document.querySelector("#invite-expiry");
+const copyInviteButton = document.querySelector("#copy-invite");
+const createInviteButton = document.querySelector("#create-invite");
+const inviteMessage = document.querySelector("#invite-message");
+const joinDetails = document.querySelector("#join-details");
+const joinForm = document.querySelector("#join-form");
+const joinMessage = document.querySelector("#join-message");
 const logScreen = document.querySelector("#log-screen");
 const cookbookScreen = document.querySelector("#cookbook-screen");
 const cookbookMessage = document.querySelector("#cookbook-message");
@@ -85,6 +95,7 @@ function showSignIn() {
   cookbookMessage.textContent = "";
   makeAgainFilter.checked = false;
   listMessage.textContent = "";
+  hidePartnerSection();
   screens.hidden = true;
   showScreen(null);
 }
@@ -96,7 +107,7 @@ async function showFoodLog(user) {
   signOutButton.hidden = false;
   foodLog.hidden = false;
   setDateToToday();
-  await showDishes();
+  await Promise.all([showDishes(), showPartnerSection()]);
 }
 
 function describeSignInError(error) {
@@ -206,6 +217,117 @@ signUpForm.addEventListener("submit", async (event) => {
     `If ${email} is new here, we've sent it a link. Tap the link to finish and start your food log. ` +
     "Can't see it? Check your spam folder. If you already have an account, sign in instead.";
   signUpHeading.focus();
+});
+
+// ---------- Inviting a partner ----------
+
+function hidePartnerSection() {
+  partnerSection.hidden = true;
+  inviteDetails.hidden = true;
+  inviteCode.textContent = "";
+  inviteMessage.textContent = "";
+  joinDetails.open = false;
+  joinForm.reset();
+  joinMessage.textContent = "";
+}
+
+// Shows the invite section, but only if nobody shares your household yet.
+async function showPartnerSection() {
+  hidePartnerSection();
+
+  // Supabase only sends back people from your own household.
+  const { data: members, error } = await database.from("household_members").select("user_id");
+  if (error || members.length !== 1) return;
+
+  await showInvite();
+  partnerSection.hidden = false;
+}
+
+// Shows your household's code, if there's one that still works.
+async function showInvite() {
+  const { data: invite } = await database
+    .from("household_invites")
+    .select("code, expires_at")
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+
+  inviteDetails.hidden = !invite;
+  createInviteButton.textContent = invite ? "Make a new code" : "Invite your partner";
+  if (!invite) return false;
+
+  // A dash in the middle makes the code easier to read. It works without it too.
+  inviteCode.textContent = `${invite.code.slice(0, 4)}-${invite.code.slice(4)}`;
+  const lastDay = new Date(invite.expires_at).toLocaleDateString("en-CA"); // YYYY-MM-DD
+  inviteExpiry.textContent = `It works once, until ${lastDay}.`;
+  return true;
+}
+
+createInviteButton.addEventListener("click", async () => {
+  const isReplacing = !inviteDetails.hidden;
+  createInviteButton.disabled = true;
+  inviteMessage.textContent = "Making your code…";
+
+  const { error } = await database.rpc("create_invite");
+  const isShown = !error && (await showInvite());
+
+  createInviteButton.disabled = false;
+
+  if (error?.code === "42501") {
+    inviteMessage.textContent = "You already share this food log. Refresh the page to see the latest.";
+  } else if (!isShown) {
+    inviteMessage.textContent = "We couldn't make a code just now. Check your connection and try again.";
+  } else {
+    inviteMessage.textContent = isReplacing
+      ? "Here's your new code. The old one no longer works."
+      : "Your code is ready. Send it to your partner, and they can enter it after creating an account.";
+  }
+});
+
+copyInviteButton.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(inviteCode.textContent);
+    inviteMessage.textContent = "Copied. Paste it into a message to your partner.";
+  } catch {
+    inviteMessage.textContent = "Copying didn't work. You can select the code above and copy it.";
+  }
+});
+
+// What to say for each answer the database can give, apart from "joined".
+const JOIN_MESSAGES = {
+  invalid: "That code didn't work. Check for typos, or ask your partner for a new one.",
+  own_code: "That's your own code. Send it to your partner, and they can enter it.",
+  already_shared: "You already share a food log. Refresh the page to see the latest.",
+  has_dishes:
+    "You've already logged dishes, and joining would leave them behind, so nothing has changed. " +
+    "Send your partner a code instead, and they can join you.",
+};
+
+joinForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const button = joinForm.querySelector("button");
+  button.disabled = true;
+  joinMessage.textContent = "Joining…";
+
+  const { data: answer, error } = await database.rpc("join_household", {
+    invite_code: joinForm.elements.code.value,
+  });
+
+  button.disabled = false;
+
+  if (error || answer !== "joined") {
+    joinMessage.textContent =
+      JOIN_MESSAGES[answer] ?? "We couldn't check that code just now. Check your connection and try again.";
+    return;
+  }
+
+  hidePartnerSection();
+  monthHeading.focus();
+  await showDishes();
+  // If the dishes didn't load, keep that message instead.
+  if (!listMessage.textContent) {
+    listMessage.textContent = "You're in! You two now share one food log.";
+  }
 });
 
 // ---------- Loader ----------

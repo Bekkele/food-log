@@ -97,6 +97,30 @@
         <div id="day-dishes" role="group" aria-label="Dishes that day" hidden></div>
         <div id="day-details" aria-live="polite"></div>
         <button id="log-first-dish" type="button" hidden>Log your first dish</button>
+
+        <!-- Only shown while you're the only person in your household -->
+        <section id="partner-section" aria-labelledby="partner-heading" hidden>
+          <h2 id="partner-heading">Food's better together</h2>
+          <p>Invite your partner with a code, and you'll share one food log.</p>
+
+          <div id="invite-details" hidden>
+            <p>Your code: <strong id="invite-code"></strong></p>
+            <p id="invite-expiry"></p>
+            <button id="copy-invite" class="secondary" type="button">Copy code</button>
+          </div>
+          <button id="create-invite" class="secondary" type="button">Invite your partner</button>
+          <p id="invite-message" role="status"></p>
+
+          <details id="join-details">
+            <summary>Have a code?</summary>
+            <form id="join-form">
+              <label for="join-code">Your partner's code</label>
+              <input id="join-code" name="code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+              <button type="submit">Join their food log</button>
+            </form>
+            <p id="join-message" role="status"></p>
+          </details>
+        </section>
       </section>
 
       <div id="log-screen" hidden>
