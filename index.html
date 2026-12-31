@@ -134,8 +134,11 @@
 
       <section id="journal-screen" aria-labelledby="month-heading" hidden>
         <div class="month-bar">
+          <div class="month-title" aria-live="polite">
+            <h2 id="month-heading" tabindex="-1"></h2>
+            <p id="month-summary"></p>
+          </div>
           <button id="previous-month" type="button" aria-label="Previous month">‹</button>
-          <h2 id="month-heading" tabindex="-1" aria-live="polite"></h2>
           <button id="next-month" type="button" aria-label="Next month">›</button>
         </div>
 
@@ -156,9 +159,18 @@
         </table>
 
         <!-- The day you tapped: buttons to pick a dish if there's more than one, then the dish -->
-        <div id="day-dishes" role="group" aria-label="Dishes that day" hidden></div>
-        <div id="day-details" aria-live="polite"></div>
-        <button id="log-first-dish" type="button" hidden>Log your first dish</button>
+        <div id="day-card">
+          <div id="day-dishes" role="group" aria-label="Dishes that day" hidden></div>
+          <div id="day-details" aria-live="polite"></div>
+          <button id="log-first-dish" type="button" hidden>Log your first dish</button>
+        </div>
+
+        <!-- Only shown when something has no date, so it can't go on the calendar -->
+        <details id="no-date" hidden>
+          <summary>No date yet (<span id="no-date-count"></span>)</summary>
+          <p>Open one and add its date to see it on your calendar.</p>
+          <ul id="no-date-list"></ul>
+        </details>
 
         <!-- Only shown while you're the only person in your household -->
         <section id="partner-section" aria-labelledby="partner-heading" hidden>

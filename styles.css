@@ -5,8 +5,12 @@
   --text: #14241b;
   --quiet: #4c5a52; /* Less important words */
   --accent: #1b7048; /* Main buttons, links, and the screen you're on */
+  --partner: #b0481a; /* Your partner's rating */
+  --waiting: #a34710; /* Still to rate */
   --soft: #e8f2eb; /* Cards and quiet buttons */
   --celebrate: #f9d9bf; /* What you saved */
+  --scale: #d9e7de; /* The 1 to 5 rating scale */
+  --scale-chosen: #bfd9c9;
   --line: #cfddd4;
   --border: #78857d; /* Around boxes you type in */
   --radius: 0.875rem;
@@ -251,17 +255,26 @@ button.secondary {
   }
 }
 
-/* Journal: the month's name, with a button on each side */
+/* Journal: the month's name and summary, with the arrows beside them */
 .month-bar {
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
 
-.month-bar h2 {
+.month-title {
   flex: 1;
+}
+
+.month-bar h2,
+.month-bar p {
   margin: 0;
-  text-align: center;
+}
+
+#month-summary {
+  margin-top: 0.25rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
 }
 
 .month-bar button {
@@ -389,15 +402,139 @@ button.secondary {
   margin: 0;
 }
 
-#day-details {
+/* The day you tapped */
+#day-card {
   padding: var(--space);
   border-radius: var(--card-radius);
   background: var(--soft);
   overflow-wrap: anywhere;
 }
 
-#day-details .day-rating {
-  margin-top: 0.5rem;
+/* Everything in the card, evenly spaced */
+#day-details {
+  display: grid;
+  gap: 0.75rem;
+}
+
+#day-details .secondary {
+  width: 100%;
+  margin: 0;
+}
+
+/* The dish's name on the left, what you saved on the right */
+.day-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.day-top h3 {
+  font-size: 1.4375rem;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.day-place {
+  color: var(--quiet);
+}
+
+.day-saved {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.day-saved strong {
+  display: block;
+  color: var(--accent);
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.still-to-rate {
+  color: var(--waiting);
+  font-weight: 700;
+}
+
+.on-your-own .waiting-on-partner {
+  display: none;
+}
+
+/* Both ratings on one 1 to 5 scale. Names sit above the numbers you chose. */
+.rating-scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.375rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.scale-you,
+.scale-partner {
+  border-radius: 1rem;
+  background: var(--accent);
+  color: var(--surface);
+  font-size: 0.75rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+
+#day-details .scale-you,
+#day-details .scale-partner {
+  margin-bottom: 0.25rem;
+}
+
+.scale-partner {
+  background: var(--partner);
+}
+
+.scale-number {
+  border-radius: 0.625rem;
+  background: var(--scale);
+  line-height: 2.125rem;
+}
+
+.scale-number.chosen {
+  background: var(--scale-chosen);
+}
+
+/* Dishes without a date, in a short list you can open */
+#no-date {
+  margin-top: var(--space);
+}
+
+#no-date p {
+  margin: 0 0 0.75rem;
+}
+
+#no-date ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#no-date button {
+  margin: 0 0 0.5rem;
+  background: var(--soft);
+  color: var(--quiet);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+#no-date strong {
+  display: block;
+  color: var(--text);
+}
+
+/* A wide photo, so the card stays short */
+#day-details img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius);
+  object-fit: cover;
 }
 
 /* Invite code: big and spaced out, so it's easy to read aloud */
@@ -445,8 +582,7 @@ button.secondary {
 /* Every photo gets the same shape, so the list looks tidy. */
 #home-list img,
 #cookbook-list img,
-#dish-list img,
-#day-details img {
+#dish-list img {
   display: block;
   width: 100%;
   aspect-ratio: 4 / 3;

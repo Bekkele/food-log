@@ -68,12 +68,16 @@ const showToMakeButton = document.querySelector("#show-to-make");
 const showCookbookButton = document.querySelector("#show-cookbook");
 const journalScreen = document.querySelector("#journal-screen");
 const monthHeading = document.querySelector("#month-heading");
+const monthSummary = document.querySelector("#month-summary");
 const previousMonthButton = document.querySelector("#previous-month");
 const nextMonthButton = document.querySelector("#next-month");
 const calendarDays = document.querySelector("#calendar-days");
 const dayDishes = document.querySelector("#day-dishes");
 const dayDetails = document.querySelector("#day-details");
 const logFirstDishButton = document.querySelector("#log-first-dish");
+const noDate = document.querySelector("#no-date");
+const noDateCount = document.querySelector("#no-date-count");
+const noDateList = document.querySelector("#no-date-list");
 const partnerSection = document.querySelector("#partner-section");
 const inviteDetails = document.querySelector("#invite-details");
 const inviteCode = document.querySelector("#invite-code");
@@ -125,6 +129,8 @@ function clearFoodLog() {
   calendarDays.replaceChildren();
   dayDishes.replaceChildren();
   dayDetails.replaceChildren();
+  noDate.open = false;
+  noDateList.replaceChildren();
   cookbookList.replaceChildren();
   cookbookMessage.textContent = "";
   makeAgainFilter.checked = false;
@@ -452,6 +458,9 @@ async function showPartnerSection() {
   // Supabase only sends back people from your own household.
   const { data: members, error } = await database.from("household_members").select("user_id");
   if (error) return;
+
+  // The styles use this to hide "Waiting on your partner" when you don't have one yet.
+  foodLog.classList.toggle("on-your-own", members.length === 1);
 
   if (members.length === 1) {
     await showInvite();
@@ -1632,19 +1641,34 @@ showCookbookButton.addEventListener("click", () => {
 
 let journalMonth = getToday().slice(0, 7); // The month on screen, like "2026-12".
 
-// Lists everything you ate in one month: dishes eaten out, and each time you cooked.
-// Meals without a date can't go on a calendar, so they're left out.
-function getMonthEntries() {
+// Lists everything you ate: dishes eaten out, and each time you cooked.
+function getEntries() {
   const entries = [];
   for (const dish of allDishes) {
     const place = [dish.restaurant, dish.location].filter(Boolean).join(", ") || "Eaten out";
-    entries.push({ date: dish.eaten_on, name: dish.dish, place, icon: "🍽️", item: dish });
+    entries.push({ date: dish.eaten_on, name: dish.dish, place, icon: "🍽️", item: dish, dish });
 
     for (const meal of dish.home_meals) {
-      entries.push({ date: meal.made_on, name: dish.dish, place: "Made at home", icon: "🍳", item: meal });
+      entries.push({
+        date: meal.made_on,
+        name: dish.dish,
+        place: "Made at home",
+        icon: "🍳",
+        item: meal,
+        dish,
+        saved: getSaving(dish, meal)?.amount ?? 0,
+      });
     }
   }
-  return entries.filter((entry) => entry.date?.startsWith(journalMonth));
+  return entries;
+}
+
+// "7 meals · $48.40 CAD saved". The saving only shows when there is one.
+function describeMonth(entries) {
+  if (entries.length === 0) return "";
+  const meals = entries.length === 1 ? "1 meal" : `${entries.length} meals`;
+  const saved = entries.reduce((total, entry) => total + (entry.saved ?? 0), 0);
+  return saved > 0 ? `${meals} · ${formatPrice(saved)} saved` : meals;
 }
 
 // "2026-12" becomes "December 2026".
@@ -1659,9 +1683,11 @@ function showJournal() {
   const [year, monthNumber] = journalMonth.split("-").map(Number);
   const blankDays = new Date(year, monthNumber - 1, 1).getDay(); // Sunday is 0.
   const daysInMonth = new Date(year, monthNumber, 0).getDate(); // Day 0 means "the last day of the month before".
-  const entries = getMonthEntries();
+  const allEntries = getEntries();
+  const entries = allEntries.filter((entry) => entry.date?.startsWith(journalMonth));
 
   monthHeading.textContent = formatMonth(journalMonth);
+  monthSummary.textContent = describeMonth(entries);
   nextMonthButton.disabled = journalMonth >= getToday().slice(0, 7); // Nothing to see in the future.
 
   // Start with empty boxes, so the 1st lands under the right weekday.
@@ -1687,6 +1713,7 @@ function showJournal() {
   } else {
     showEmptyMonth();
   }
+  showNoDateList(allEntries);
 }
 
 // Builds one box on the calendar. Days you ate something are buttons.
@@ -1771,18 +1798,112 @@ function showDay(date, entries) {
   pick(entries[0]);
 }
 
-// Shows one dish: its photo, name, place and both ratings.
+// Shows one dish: its name, what you saved, both ratings and its photo.
 function showEntry(entry) {
-  const { item, name, place, date } = entry;
+  const { item, name, place, date, saved } = entry;
   dayDetails.replaceChildren();
 
-  addPhoto(dayDetails, item.photo_path, item.photoLink, `Photo of ${name}`);
+  const top = document.createElement("div");
+  top.className = "day-top";
+  const title = document.createElement("div");
   const heading = document.createElement("h3");
   heading.textContent = name;
-  dayDetails.append(heading);
-  addLine(dayDetails, `${place} · ${date}`);
-  addLine(dayDetails, `You: ${describeRating(getMyRating(item))}`, "day-rating");
-  addLine(dayDetails, `Your partner: ${describeRating(getPartnerRating(item))}`);
+  title.append(heading);
+  addLine(title, `${place} · ${date}`, "day-place");
+  top.append(title);
+
+  if (saved > 0) {
+    const saving = document.createElement("p");
+    const amount = document.createElement("strong");
+    saving.className = "day-saved";
+    amount.textContent = `$${saved.toFixed(2)}`;
+    saving.append(amount, " CAD saved");
+    top.append(saving);
+  }
+
+  dayDetails.append(top, createRatingScale(item));
+
+  const myRating = getMyRating(item);
+  const partnerRating = getPartnerRating(item);
+  if (myRating?.comment) addLine(dayDetails, `You: “${myRating.comment}”`);
+  if (partnerRating?.comment) addLine(dayDetails, `Your partner: “${partnerRating.comment}”`);
+  if (!myRating) {
+    addLine(dayDetails, partnerRating ? "Your turn to rate this one" : "Not rated yet", "still-to-rate");
+  } else if (!partnerRating) {
+    addLine(dayDetails, "Waiting on your partner", "still-to-rate waiting-on-partner");
+  }
+
+  addPhoto(dayDetails, item.photo_path, item.photoLink, `Photo of ${name}`);
+
+  const openButton = document.createElement("button");
+  openButton.type = "button";
+  openButton.className = "secondary";
+  openButton.textContent = myRating ? "Open this dish" : "Rate this dish";
+  openButton.addEventListener("click", () => openEntry(entry));
+  dayDetails.append(openButton);
+}
+
+// Draws the numbers 1 to 5, with "You" and "Partner" above the ones you each chose.
+function createRatingScale(item) {
+  const myScore = getMyRating(item)?.score;
+  const partnerScore = getPartnerRating(item)?.score;
+
+  const scale = document.createElement("div");
+  scale.className = "rating-scale";
+  // Screen readers say this one sentence instead of reading out every number.
+  scale.setAttribute("role", "img");
+  scale.setAttribute(
+    "aria-label",
+    `Ratings out of 5. You: ${myScore ?? "not rated yet"}. Your partner: ${partnerScore ?? "not rated yet"}.`
+  );
+
+  for (let score = 1; score <= 5; score++) {
+    const step = document.createElement("div");
+    addLine(step, score === myScore ? "You" : "", "scale-you");
+    addLine(step, score === partnerScore ? "Partner" : "", "scale-partner");
+    const isChosen = score === myScore || score === partnerScore;
+    addLine(step, String(score), isChosen ? "scale-number chosen" : "scale-number");
+    scale.append(step);
+  }
+  return scale;
+}
+
+// Goes to the full card. Dishes you're cooking at home are on the To make screen,
+// and everything else is under "Your dishes" on the Log screen.
+function openEntry({ item, dish }) {
+  const isHomeMeal = item !== dish;
+  const showsAtHome = isHomeMeal && dish.saved_dishes;
+  showScreen(showsAtHome ? "to-make" : "log");
+
+  const card = showsAtHome ? dish.homeCard : document.querySelector(`#dish-${dish.id}`);
+  const heading = card.querySelector("h3");
+  heading.tabIndex = -1; // Lets us move the keyboard's place to the heading.
+  heading.focus({ preventScroll: true });
+  card.scrollIntoView();
+}
+
+// Lists what can't go on the calendar yet. It stays hidden when everything has a date.
+function showNoDateList(allEntries) {
+  const entries = allEntries.filter(
+    // A homemade meal can only be edited while its dish is on the To make screen.
+    ({ date, item, dish }) => !date && (item === dish || dish.saved_dishes)
+  );
+  noDate.hidden = entries.length === 0;
+  noDateCount.textContent = entries.length;
+
+  noDateList.replaceChildren(
+    ...entries.map((entry) => {
+      const row = document.createElement("li");
+      const button = document.createElement("button");
+      const name = document.createElement("strong");
+      button.type = "button";
+      name.textContent = entry.name;
+      button.append(name, " ", entry.place);
+      button.addEventListener("click", () => openEntry(entry));
+      row.append(button);
+      return row;
+    })
+  );
 }
 
 function showEmptyMonth() {
