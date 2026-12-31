@@ -3237,7 +3237,7 @@ async function start() {
     if (linkError) {
       signInMessage.textContent =
         "That link has expired or was already used. " +
-        "Resetting your password? Tap \"Forgot your password?\" for a new link. " +
+        "Resetting your password? Tap \"Forgot password?\" for a new link. " +
         "Creating an account? Try signing in. If that doesn't work, create it again with the same " +
         "email and password, and we'll send a new link.";
       // Tidy the address, so the message doesn't come back after a refresh.
