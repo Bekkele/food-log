@@ -16,6 +16,8 @@
   --radius: 0.875rem;
   --card-radius: 1.25rem;
   --space: 1rem;
+  --display-font: "Fraunces", Georgia, serif; /* Short, prominent headings only */
+  --font: "Manrope", system-ui, sans-serif; /* Everything else */
 }
 
 * {
@@ -51,8 +53,8 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--text);
-  font-family: "Albert Sans", system-ui, sans-serif;
-  line-height: 1.4;
+  font-family: var(--font);
+  line-height: 1.5;
 }
 
 header,
@@ -79,8 +81,9 @@ h1 {
 
 h2 {
   margin: 0 0 0.75rem;
+  font-family: var(--display-font);
   font-size: 1.75rem;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.1;
 }
@@ -122,7 +125,8 @@ section {
 label {
   display: block;
   margin-top: var(--space);
-  font-weight: 600;
+  font-size: 0.9375rem;
+  font-weight: 800;
 }
 
 /* 1rem text stops iPhones zooming in when you tap a field. */
@@ -169,7 +173,7 @@ textarea {
   border-radius: 1.5rem;
   background: var(--surface);
   box-shadow: 0 2px 8px rgb(20 36 27 / 30%); /* Stands out on pale photos */
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -199,7 +203,8 @@ fieldset {
 
 legend {
   padding: 0;
-  font-weight: 600;
+  font-size: 0.9375rem;
+  font-weight: 800;
 }
 
 /* A week of days to tap */
@@ -272,6 +277,17 @@ legend {
   color: var(--quiet);
 }
 
+/* Small labels, like the days on the welcome map. Not for instructions or forms. */
+.welcome-week div,
+.dish-row-date,
+.cookbook-date,
+.our-recipe {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 /* The bot check, on the rare times it needs a tick */
 .bot-check:not(:empty) {
   margin-top: var(--space);
@@ -288,7 +304,8 @@ button {
   border: 0;
   background: var(--accent);
   color: var(--surface);
-  font-weight: 700;
+  font-size: 0.9375rem;
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -300,6 +317,128 @@ button.secondary {
   border: 2px solid var(--accent);
   background: var(--surface);
   color: var(--accent);
+}
+
+/* The quietest button: just words, for a different way to go */
+button.text-button {
+  width: auto;
+  min-height: 3rem;
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0;
+  background: none;
+  color: var(--accent);
+}
+
+/* Signed out: a map with a week of dishes, edge to edge on phones */
+.signed-out header {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+}
+
+.signed-out h1 {
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.welcome-map {
+  display: grid;
+  align-content: space-between;
+  gap: 1rem;
+  height: 17rem;
+  margin: calc(var(--space) * -1) -1.25rem 1.25rem;
+  padding: 4.5rem 1.25rem 1.125rem;
+  background: url("images/map.svg") center / cover;
+}
+
+.welcome-dishes {
+  display: flex;
+  justify-content: space-around;
+}
+
+.welcome-dishes img {
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 4px solid var(--surface);
+  border-radius: 50%;
+  box-shadow: 0 4px 10px rgb(30 40 60 / 0.3);
+}
+
+.welcome-dishes .made-at-home {
+  margin-top: 1rem;
+  border-color: var(--accent);
+  border-radius: 1.125rem;
+}
+
+.welcome-week {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.5rem;
+}
+
+.welcome-week div {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--surface);
+  line-height: 1.75;
+  text-align: center;
+}
+
+.welcome-week img {
+  display: block;
+  width: 100%;
+  height: 3.5rem;
+  object-fit: cover;
+}
+
+.signed-out main > section {
+  margin-top: 0;
+}
+
+/* The big welcome heading: 38px on phones, growing to 51px on desktop */
+#welcome h2 {
+  font-size: clamp(2.375rem, 1.95rem + 1.8vw, 3.1875rem);
+  line-height: 1.05;
+  text-wrap: balance; /* Evens out the lines, so no word is left on its own */
+}
+
+.signed-out main > section h2 {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.signed-out form label {
+  margin-top: 0.75rem;
+}
+
+/* Long email addresses wrap instead of running off the screen. */
+.signed-out [role="status"] {
+  overflow-wrap: anywhere;
+}
+
+.other-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 1rem;
+}
+
+@media (min-width: 48rem) {
+  .signed-out header {
+    top: 1rem;
+    padding-left: 2.25rem;
+  }
+
+  .welcome-map {
+    margin: 0 0 1.25rem;
+    border-radius: var(--card-radius);
+  }
 }
 
 /* The round-cornered button that opens your account */
@@ -454,7 +593,7 @@ button.secondary {
 #calendar td[aria-current="date"] .day-number {
   background: var(--accent);
   color: var(--surface);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .day-number {
@@ -597,7 +736,7 @@ button.secondary {
 
 .still-to-rate {
   color: var(--waiting);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .on-your-own .waiting-on-partner {
@@ -610,7 +749,7 @@ button.secondary {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: end;
   gap: 0.375rem;
-  font-weight: 700;
+  font-weight: 800;
   text-align: center;
 }
 
@@ -666,7 +805,7 @@ button.secondary {
 .scale-name {
   overflow: hidden;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -732,10 +871,61 @@ button.secondary {
   object-fit: cover;
 }
 
-/* Invite code: big and spaced out, so it's easy to read aloud */
+/* The invite screen */
+.soft-card {
+  margin-top: var(--space);
+  padding: 1.125rem;
+  border-radius: var(--card-radius);
+  background: var(--soft);
+}
+
+.soft-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.soft-card .rating-scale {
+  margin-top: 0.75rem;
+}
+
+.soft-card .rating-scale p {
+  margin: 0;
+}
+
+/* Side by side if there's room, or one under the other */
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  column-gap: 1.25rem;
+}
+
+.invite-card {
+  text-align: center;
+}
+
+.invite-card p {
+  margin: 0.75rem 0 0;
+}
+
+.invite-card button {
+  margin-top: 0.75rem;
+}
+
+.invite-card p:empty {
+  display: none;
+}
+
+.invite-card > #create-invite:not(.text-button) {
+  margin-top: 0;
+}
+
+/* Big and spaced out, so it's easy to read aloud */
 #invite-code {
-  font-size: 1.25rem;
-  letter-spacing: 0.1em;
+  font-size: 2.25rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
   white-space: nowrap;
 }
 
@@ -892,8 +1082,6 @@ button.secondary {
 
 .dish-row-date {
   padding: 0.125rem 0 0.25rem;
-  font-size: 0.8125rem;
-  font-weight: 700;
 }
 
 .dish-row strong {
@@ -910,7 +1098,7 @@ button.secondary {
 .needs-recipe {
   margin-top: 0.5rem;
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .needs-recipe {
@@ -950,7 +1138,7 @@ button.secondary {
   border: 2px solid var(--accent);
   border-radius: var(--radius);
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 800;
   text-decoration: none;
 }
 
@@ -983,7 +1171,7 @@ button.secondary {
 
 .steps li::marker {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .steps li,
@@ -1026,7 +1214,8 @@ button.secondary {
 #compare-card .rating-label,
 #dish-card .rating-label {
   margin-top: var(--space);
-  font-weight: 600;
+  font-size: 0.9375rem;
+  font-weight: 800;
 }
 
 .rating-buttons {
@@ -1060,7 +1249,7 @@ summary {
   width: fit-content;
   padding: 0.75rem 0;
   color: var(--accent);
-  font-weight: 700;
+  font-weight: 800;
   cursor: pointer;
 }
 
@@ -1128,7 +1317,7 @@ summary {
   border-radius: 0.625rem;
   background: var(--surface);
   font-size: 0.8125rem;
-  font-weight: 700;
+  font-weight: 800;
   text-align: center;
 }
 
@@ -1170,7 +1359,7 @@ summary {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.25rem 0.375rem;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .scores {
@@ -1295,13 +1484,10 @@ summary {
   padding: 0.125rem 0.5rem;
   border-radius: 0.5rem;
   background: var(--surface);
-  font-size: 0.875rem;
-  font-weight: 700;
 }
 
 .our-recipe {
   color: var(--accent);
-  font-weight: 700;
 }
 
 @media (min-width: 48rem) {

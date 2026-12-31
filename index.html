@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Food Log</title>
-  <!-- Our font, Albert Sans, from Google Fonts. Text shows in the phone's own font until it arrives. -->
+  <!-- Our fonts from Google Fonts: Fraunces for big headings, Manrope for everything else.
+       Text shows in the phone's own fonts until they arrive. -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Manrope:wght@400;600;800&display=swap">
   <link rel="stylesheet" href="styles.css">
   <!-- "defer" runs the scripts in order, after the page has loaded -->
   <!-- Supabase's library. "integrity" blocks the file if anyone tampers with it. -->
@@ -27,8 +28,37 @@
   <main>
     <!-- Shown until you're signed in -->
     <div id="welcome" hidden>
-      <h2>Good food, remembered together</h2>
-      <p>The dishes you both love will live here.</p>
+      <!-- A map with a week of dishes. Decorative, so screen readers skip it. -->
+      <div class="welcome-map" aria-hidden="true">
+        <div class="welcome-dishes">
+          <img src="images/curry.svg" alt="">
+          <img class="made-at-home" src="images/eggs.svg" alt="">
+          <img src="images/burger.svg" alt="">
+        </div>
+        <div class="welcome-week">
+          <div>
+            <img src="images/tacos.svg" alt="">
+            Mon
+          </div>
+          <div>
+            <img src="images/pasta.svg" alt="">
+            Tue
+          </div>
+          <div>
+            <img src="images/pizza.svg" alt="">
+            Wed
+          </div>
+          <div>
+            <img src="images/noodles.svg" alt="">
+            Thu
+          </div>
+          <div>
+            <img src="images/curry-at-home.svg" alt="">
+            Fri
+          </div>
+        </div>
+      </div>
+      <h2>Every meal you share, day by day</h2>
     </div>
 
     <!-- Shown when you're signed out -->
@@ -48,8 +78,10 @@
       </form>
 
       <p id="sign-in-message" role="status"></p>
-      <button id="show-forgot" class="secondary" type="button">Forgot your password?</button>
-      <button id="show-sign-up" class="secondary" type="button">New here? Create an account</button>
+      <div class="other-choices">
+        <button id="show-sign-up" class="text-button" type="button">Create an account</button>
+        <button id="show-forgot" class="text-button" type="button">Forgot password?</button>
+      </div>
     </section>
 
     <!-- Shown when you tap "Create an account" -->
@@ -69,7 +101,7 @@
       </form>
 
       <p id="sign-up-message" role="status"></p>
-      <button id="show-sign-in" class="secondary" type="button">Have an account? Sign in</button>
+      <button id="show-sign-in" class="text-button" type="button">I already have an account</button>
     </section>
 
     <!-- Shown when you tap "Forgot your password?" -->
@@ -87,7 +119,7 @@
       </form>
 
       <p id="forgot-message" role="status"></p>
-      <button id="forgot-back" class="secondary" type="button">Back to sign in</button>
+      <button id="forgot-back" class="text-button" type="button">Back to sign in</button>
     </section>
 
     <!-- Shown when you open the link in the "reset your password" email -->
@@ -179,25 +211,11 @@
         <!-- Only shown while you're the only person in your household -->
         <section id="partner-section" aria-labelledby="partner-heading" hidden>
           <h2 id="partner-heading">Food's better together</h2>
-          <p>Invite your partner with a code, and you'll share one food log.</p>
-
-          <div id="invite-details" hidden>
-            <p>Your code: <strong id="invite-code"></strong></p>
-            <p id="invite-expiry"></p>
-            <button id="copy-invite" class="secondary" type="button">Copy code</button>
+          <p>Share one food log with your partner, and each give your own rating.</p>
+          <div class="button-row">
+            <button class="open-invite secondary" type="button">Invite your partner</button>
+            <button id="have-code" class="open-invite text-button" type="button">I have a code</button>
           </div>
-          <button id="create-invite" class="secondary" type="button">Invite your partner</button>
-          <p id="invite-message" role="status"></p>
-
-          <details id="join-details">
-            <summary>Have a code?</summary>
-            <form id="join-form">
-              <label for="join-code">Your partner's code</label>
-              <input id="join-code" name="code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-              <button type="submit">Join their food log</button>
-            </form>
-            <p id="join-message" role="status"></p>
-          </details>
         </section>
       </section>
 
@@ -425,6 +443,41 @@
         <div id="cookbook-list"></div>
       </section>
 
+      <section id="invite-screen" aria-labelledby="invite-heading" hidden>
+        <div class="title-bar">
+          <button class="back-button" type="button" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <h2 id="invite-heading" tabindex="-1">Invite your partner</h2>
+        </div>
+        <p>You both log meals, and you each give your own rating.</p>
+
+        <div class="soft-card">
+          <h3>You stand on the number you give</h3>
+          <!-- app.js puts an example of the rating scale here -->
+          <div id="example-rating"></div>
+        </div>
+
+        <div class="soft-card invite-card">
+          <div id="invite-details" hidden>
+            <h3>Your invite code</h3>
+            <p id="invite-code"></p>
+            <button id="copy-invite" type="button">Copy the code</button>
+            <p>Send it to your partner. They enter it after creating an account.</p>
+            <p id="invite-expiry" class="hint"></p>
+          </div>
+          <button id="create-invite" type="button">Make your code</button>
+          <p id="invite-message" role="status"></p>
+        </div>
+
+        <form id="join-form">
+          <label for="join-code">Got a code from your partner?</label>
+          <input id="join-code" name="code" type="text" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+          <button class="secondary" type="submit">Join their food log</button>
+        </form>
+        <p id="join-message" role="status"></p>
+      </section>
+
       <section id="account-screen" aria-labelledby="account-heading" hidden>
         <h2 id="account-heading">Your account</h2>
         <p>Signed in as <strong id="account-email"></strong></p>
@@ -443,6 +496,12 @@
           <button type="submit" disabled>Save</button>
           <p id="profile-message" role="status"></p>
         </form>
+
+        <!-- Only shown while you're the only person in your household -->
+        <section id="alone-section" aria-label="Sharing" hidden>
+          <p>Only you can see this food log.</p>
+          <button class="open-invite secondary" type="button">Invite your partner</button>
+        </section>
 
         <!-- Only shown while you share your household with someone -->
         <section id="leave-section" aria-label="Sharing" hidden>

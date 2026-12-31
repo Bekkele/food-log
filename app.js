@@ -85,7 +85,10 @@ const inviteExpiry = document.querySelector("#invite-expiry");
 const copyInviteButton = document.querySelector("#copy-invite");
 const createInviteButton = document.querySelector("#create-invite");
 const inviteMessage = document.querySelector("#invite-message");
-const joinDetails = document.querySelector("#join-details");
+const inviteScreen = document.querySelector("#invite-screen");
+const inviteHeading = document.querySelector("#invite-heading");
+const exampleRating = document.querySelector("#example-rating");
+const aloneSection = document.querySelector("#alone-section");
 const joinForm = document.querySelector("#join-form");
 const joinMessage = document.querySelector("#join-message");
 const leaveSection = document.querySelector("#leave-section");
@@ -147,6 +150,8 @@ function showOnly(part) {
   const parts = [signInSection, signUpSection, forgotSection, newPasswordSection, foodLog];
   for (const each of parts) each.hidden = each !== part;
   welcome.hidden = part === foodLog;
+  // The styles use this to put our name on top of the welcome map.
+  document.body.classList.toggle("signed-out", part !== foodLog);
   showAccountButton.hidden = part !== foodLog;
 }
 
@@ -582,10 +587,10 @@ async function uploadProfilePhoto(file) {
 
 function hidePartnerSection() {
   partnerSection.hidden = true;
+  aloneSection.hidden = true;
   inviteDetails.hidden = true;
   inviteCode.textContent = "";
   inviteMessage.textContent = "";
-  joinDetails.open = false;
   joinForm.reset();
   joinMessage.textContent = "";
 
@@ -608,9 +613,29 @@ async function showPartnerSection() {
   if (members.length === 1) {
     await showInvite();
     partnerSection.hidden = false;
+    aloneSection.hidden = false;
   } else {
     leaveSection.hidden = false;
   }
+}
+
+// Opens the invite screen, from the Journal or your account.
+for (const button of document.querySelectorAll(".open-invite")) {
+  button.addEventListener("click", () => {
+    // Made-up scores, to show how your ratings sit together.
+    exampleRating.replaceChildren(
+      createRatingScale({
+        ratings: [
+          { user_id: currentUserId, score: 4 },
+          { user_id: "partner", score: 5 },
+        ],
+      })
+    );
+    openScreen("invite");
+    // "I have a code" goes straight to the box for it.
+    if (button.id === "have-code") joinForm.elements.code.focus();
+    else inviteHeading.focus({ preventScroll: true });
+  });
 }
 
 // Shows your household's code, if there's one that still works.
@@ -622,7 +647,8 @@ async function showInvite() {
     .maybeSingle();
 
   inviteDetails.hidden = !invite;
-  createInviteButton.textContent = invite ? "Make a new code" : "Invite your partner";
+  createInviteButton.textContent = invite ? "Make a new code" : "Make your code";
+  createInviteButton.className = invite ? "text-button" : ""; // Copying it is the main step now.
   if (!invite) return false;
 
   // A dash in the middle makes the code easier to read. It works without it too.
@@ -649,7 +675,7 @@ createInviteButton.addEventListener("click", async () => {
   } else {
     inviteMessage.textContent = isReplacing
       ? "Here's your new code. The old one no longer works."
-      : "Your code is ready. Send it to your partner, and they can enter it after creating an account.";
+      : "Your code is ready.";
   }
 });
 
@@ -691,6 +717,9 @@ joinForm.addEventListener("submit", async (event) => {
     return;
   }
 
+  // Start on the Journal, where your partner's dishes are.
+  forgetPlaces();
+  showScreen("journal");
   monthHeading.focus();
   await Promise.all([showDishes(), showPartnerSection()]);
   // If the dishes didn't load, keep that message instead.
@@ -902,7 +931,7 @@ function returnTo({ screen, scroll, button, itemId, mealId }) {
   showScreen(screen);
 
   // Put the keyboard back where it was too.
-  if (screen === "journal") {
+  if (screen === "journal" && itemId) {
     button = dayDetails.querySelector("button");
   } else if (screen === "to-make") {
     button = homeList.querySelector(`[data-dish="${openedDishId}"]`) ?? homeHeading;
@@ -2392,12 +2421,13 @@ function showScreen(name) {
   const allScreens = [
     { name: "journal", screen: journalScreen, button: showJournalButton },
     { name: "log", screen: logScreen, button: showLogButton },
-    // These five have no tab. You open them from another screen.
+    // These six have no tab. You open them from another screen.
     { name: "dish", screen: dishScreen },
     { name: "recipe", screen: recipeScreen },
     { name: "made", screen: madeScreen },
     { name: "compare", screen: compareScreen },
     { name: "new-recipe", screen: newRecipeScreen },
+    { name: "invite", screen: inviteScreen },
     { name: "to-make", screen: toMakeScreen, button: showToMakeButton },
     { name: "cookbook", screen: cookbookScreen, button: showCookbookButton },
     { name: "account", screen: accountScreen, button: showAccountButton },
@@ -2412,7 +2442,7 @@ function showScreen(name) {
 
   currentScreen = name;
   // Screens with their own back button don't need the header.
-  pageHeader.hidden = ["dish", "recipe", "made", "compare", "new-recipe"].includes(name);
+  pageHeader.hidden = ["dish", "recipe", "made", "compare", "new-recipe", "invite"].includes(name);
 
   window.scrollTo(0, 0); // Start each screen at the top.
 }
