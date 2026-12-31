@@ -103,6 +103,13 @@ const madeHeading = document.querySelector("#made-heading");
 const madeDishName = document.querySelector("#made-dish");
 const madeForm = document.querySelector("#made-form");
 const madeMessage = document.querySelector("#made-message");
+const newRecipeScreen = document.querySelector("#new-recipe-screen");
+const newRecipeHeading = document.querySelector("#new-recipe-heading");
+const newRecipeForm = document.querySelector("#new-recipe-form");
+const newRecipeMessage = document.querySelector("#new-recipe-message");
+const addRecipeButton = document.querySelector("#add-recipe");
+const madeSavingHint = document.querySelector("#made-saving-hint");
+const madeSaveButton = document.querySelector("#made-save");
 const homeHeading = document.querySelector("#home-heading");
 const homeIntro = document.querySelector("#home-intro");
 const dishCard = document.querySelector("#dish-card");
@@ -149,6 +156,8 @@ function clearFoodLog() {
   clearDishForm();
   madeFormParts.clear();
   madeMessage.textContent = "";
+  recipeFormParts.clear();
+  newRecipeMessage.textContent = "";
   message.textContent = "";
   allDishes = [];
   calendarDays.replaceChildren();
@@ -811,7 +820,7 @@ async function showDishes() {
   // Newest meal first. For the same day, the latest one logged is on top.
   const loadingDishes = database
     .from("dishes")
-    .select(`id, dish, restaurant, location, price_cad, tip_cad, servings, eaten_on, notes, photo_path, recipe_url, ingredients, ratings(user_id, score, comment), saved_dishes(created_at), make_again(created_at), home_meals(${HOME_MEAL_COLUMNS})`)
+    .select(`id, dish, restaurant, location, price_cad, tip_cad, servings, eaten_on, notes, photo_path, recipe_url, ingredients, steps, is_own_recipe, created_at, ratings(user_id, score, comment), saved_dishes(created_at), make_again(created_at), home_meals(${HOME_MEAL_COLUMNS})`)
     .order("eaten_on", { ascending: false, nullsFirst: false }) // No date? Goes last.
     .order("created_at", { ascending: false });
 
@@ -880,6 +889,7 @@ function returnTo({ screen, scroll, button, itemId }) {
   if (screen === "recipe") showRecipe(getOpenedDish());
   if (screen === "journal") showJournal(itemId);
   if (screen === "to-make") showHomeList();
+  if (screen === "cookbook") showCookbook();
   showScreen(screen);
 
   // Put the keyboard back where it was too.
@@ -887,6 +897,8 @@ function returnTo({ screen, scroll, button, itemId }) {
     button = dayDetails.querySelector("button");
   } else if (screen === "to-make") {
     button = homeList.querySelector(`[data-dish="${openedDishId}"]`) ?? homeHeading;
+  } else if (screen === "cookbook" && button !== addRecipeButton) {
+    button = cookbookList.querySelector(`[data-dish="${openedDishId}"]`) ?? addRecipeButton;
   }
   button?.focus({ preventScroll: true });
   window.scrollTo(0, scroll);
@@ -1326,7 +1338,7 @@ function showHomeList() {
 }
 
 function hasRecipe(dish) {
-  return Boolean(dish.recipe_url || dish.ingredients);
+  return Boolean(dish.recipe_url || dish.ingredients || dish.steps);
 }
 
 function createSpan(text, className) {
@@ -1391,8 +1403,8 @@ function showRecipe(dish) {
   recipeCard.replaceChildren(dish.recipeCard);
 }
 
-// Tidies pasted ingredients: one per line, with no blank lines or extra spaces.
-function tidyIngredients(text) {
+// Tidies pasted text: one thing per line, with no blank lines or extra spaces.
+function tidyLines(text) {
   return text
     .split("\n")
     .map((line) => line.trim())
@@ -1400,14 +1412,46 @@ function tidyIngredients(text) {
     .join("\n");
 }
 
+// Tidies steps too, and takes off any numbers you typed, because the page adds its own.
+function tidySteps(text) {
+  return tidyLines(text.replace(/^\s*\d+[.)]\s+/gm, ""));
+}
+
+// Fills a list with one item per line of text.
+function showLines(list, text) {
+  const lines = text ? text.split("\n") : [];
+  list.replaceChildren(
+    ...lines.map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    })
+  );
+}
+
+// The top of a restaurant dish's recipe: a button back to the original.
+function createOriginalRow(dish) {
+  const row = createDishRow(dish, "The original", () => openDish(dish));
+  row.lastChild.append(
+    createSpan(bothLovedIt(dish) ? "You both loved it" : "See how you rated it", "recipe-ready")
+  );
+  return row;
+}
+
+// The top of your own recipe: its photo, or a drawing if it has none.
+function createOwnRecipeTop(dish) {
+  const top = document.createElement("div");
+  top.className = "own-recipe";
+  addDishPicture(top, dish, `Photo of ${dish.dish}`, getDrawing(dish.dish, true));
+  addLine(top, "Our recipe", "recipe-ready");
+  return top;
+}
+
 // Builds everything on a dish's recipe screen: the recipe, then each time you made it.
 function createRecipeCard(dish) {
   const card = document.createElement("div");
 
-  const original = createDishRow(dish, "The original", () => openDish(dish));
-  original.lastChild.append(
-    createSpan(bothLovedIt(dish) ? "You both loved it" : "See how you rated it", "recipe-ready")
-  );
+  const top = dish.is_own_recipe ? createOwnRecipeTop(dish) : createOriginalRow(dish);
 
   const recipeLink = document.createElement("a");
   recipeLink.className = "recipe-link";
@@ -1430,10 +1474,18 @@ function createRecipeCard(dish) {
   ingredientsTop.append(ingredientsHeading, copyButton);
   ingredientsArea.append(ingredientsTop, ingredientsList);
 
+  const stepsArea = document.createElement("div");
+  const stepsHeading = document.createElement("h3");
+  const stepsList = document.createElement("ol");
+  stepsHeading.className = "steps-heading";
+  stepsHeading.textContent = "Steps";
+  stepsList.className = "steps";
+  stepsArea.append(stepsHeading, stepsList);
+
   const status = document.createElement("p");
   status.setAttribute("role", "status");
 
-  // The form for adding or changing the recipe.
+  // The form for adding or changing the recipe. Your own recipes can change their name and photo too.
   const editArea = document.createElement("details");
   const editToggle = document.createElement("summary");
   const editForm = document.createElement("form");
@@ -1442,6 +1494,26 @@ function createRecipeCard(dish) {
   const ingredientsLabel = document.createElement("label");
   const ingredientsInput = document.createElement("textarea");
   const saveButton = document.createElement("button");
+  const steps = createField("textarea", `steps-${dish.id}`, "Steps, one per line", {
+    rows: 6,
+    maxLength: 10000,
+    value: dish.steps ?? "",
+  });
+  const name = createField("input", `recipe-name-${dish.id}`, "Recipe name (required)", {
+    type: "text",
+    maxLength: 100,
+    autocomplete: "off",
+    pattern: ".*\\S.*", // At least one character that isn't a space.
+    title: "Enter the recipe's name",
+    required: true,
+    value: dish.dish,
+  });
+  const photo = createField(
+    "input",
+    `recipe-photo-${dish.id}`,
+    dish.photo_path ? "Swap the photo" : "Add a photo",
+    { type: "file", accept: "image/*" }
+  );
 
   urlInput.id = `recipe-link-${dish.id}`;
   urlInput.type = "url";
@@ -1464,25 +1536,21 @@ function createRecipeCard(dish) {
   saveButton.className = "secondary";
   saveButton.textContent = "Save recipe";
 
-  editForm.append(urlLabel, urlInput, ingredientsLabel, ingredientsInput, saveButton);
+  if (dish.is_own_recipe) editForm.append(name.label, name.input, photo.label, photo.input);
+  editForm.append(ingredientsLabel, ingredientsInput, steps.label, steps.input);
+  editForm.append(urlLabel, urlInput, saveButton);
   editArea.append(editToggle, editForm);
 
   function update() {
-    const ingredients = dish.ingredients ? dish.ingredients.split("\n") : [];
-
     recipeLink.hidden = !dish.recipe_url;
     if (dish.recipe_url) recipeLink.href = dish.recipe_url;
 
-    ingredientsArea.hidden = ingredients.length === 0;
-    ingredientsList.replaceChildren(
-      ...ingredients.map((ingredient) => {
-        const line = document.createElement("li");
-        line.textContent = ingredient;
-        return line;
-      })
-    );
+    ingredientsArea.hidden = !dish.ingredients;
+    showLines(ingredientsList, dish.ingredients);
+    stepsArea.hidden = !dish.steps;
+    showLines(stepsList, dish.steps);
 
-    editToggle.textContent = hasRecipe(dish) ? "Edit the recipe" : "Add a recipe";
+    editToggle.textContent = hasRecipe(dish) || dish.is_own_recipe ? "Edit the recipe" : "Add a recipe";
   }
 
   copyButton.addEventListener("click", async () => {
@@ -1502,8 +1570,23 @@ function createRecipeCard(dish) {
     // Empty boxes are saved as null, so clearing one removes it.
     const recipe = {
       recipe_url: getText(urlInput),
-      ingredients: tidyIngredients(ingredientsInput.value) || null,
+      ingredients: tidyLines(ingredientsInput.value) || null,
+      steps: tidySteps(steps.input.value) || null,
     };
+
+    if (dish.is_own_recipe) {
+      recipe.dish = getText(name.input);
+      const photoFile = photo.input.files[0];
+      try {
+        // Without a new photo, the old one stays.
+        if (photoFile) recipe.photo_path = await uploadPhoto(photoFile);
+      } catch (error) {
+        status.textContent = error.message;
+        saveButton.disabled = false;
+        return;
+      }
+    }
+
     const { error } = await database.from("dishes").update(recipe).eq("id", dish.id);
 
     saveButton.disabled = false;
@@ -1514,7 +1597,15 @@ function createRecipeCard(dish) {
     }
 
     Object.assign(dish, recipe); // Updates our copy of the dish to match.
+
+    if (dish.is_own_recipe) {
+      lastUpload = { file: null, path: null };
+      await showEditedRecipe(dish);
+      return;
+    }
+
     ingredientsInput.value = recipe.ingredients ?? "";
+    steps.input.value = recipe.steps ?? "";
     status.textContent = "Recipe saved.";
     update();
     editArea.open = false;
@@ -1537,7 +1628,10 @@ function createRecipeCard(dish) {
 
   const comparison = createComparison(dish);
   const homeMeals = createHomeMeals(dish, comparison.update);
-  versions.append(versionsHeading, versionsMessage, comparison.element, homeMeals.element);
+  versions.append(versionsHeading, versionsMessage);
+  // Your own recipe has no restaurant version to compare with.
+  if (!dish.is_own_recipe) versions.append(comparison.element);
+  versions.append(homeMeals.element);
 
   dish.updateVersions = () => {
     versions.hidden = dish.home_meals.length === 0;
@@ -1547,10 +1641,89 @@ function createRecipeCard(dish) {
   };
 
   update();
+  editArea.className = "edit-recipe";
+  status.className = "recipe-status";
   editArea.open = !hasRecipe(dish); // No recipe yet? Have the boxes ready.
-  card.append(original, recipeLink, ingredientsArea, editArea, status, madeButton, versions);
+  card.append(top, recipeLink, ingredientsArea, stepsArea, editArea, status, madeButton, versions);
   return card;
 }
+
+// Your own recipe's name and photo show in other places, so load everything again.
+async function showEditedRecipe(dish) {
+  dish.recipeCard = null; // Rebuild its screen, with the new name and photo.
+  await showDishes();
+
+  // Signed out or moved to another screen while it saved? Then stay there.
+  if (currentScreen !== "recipe" || openedDishId !== dish.id) return;
+  showRecipe(getOpenedDish());
+  recipeCard.querySelector(".edit-recipe").open = false;
+  recipeCard.querySelector(".recipe-status").textContent = "Recipe saved.";
+  recipeCard.querySelector(".edit-recipe summary").focus();
+}
+
+// ---------- Adding your own recipe ----------
+
+addRecipeButton.addEventListener("click", () => {
+  openScreen("new-recipe");
+  newRecipeHeading.focus({ preventScroll: true });
+});
+
+newRecipeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const fields = newRecipeForm.elements;
+  const newRecipe = {
+    dish: getText(fields.dish),
+    ingredients: tidyLines(fields.ingredients.value) || null,
+    steps: tidySteps(fields.steps.value) || null,
+    recipe_url: getText(fields.link),
+    is_own_recipe: true, // Tells it apart from the dishes you ate out.
+  };
+  const photo = fields.photo.files[0];
+
+  const button = newRecipeForm.querySelector("[type=submit]");
+  button.disabled = true;
+  newRecipeMessage.textContent = "Saving…";
+
+  try {
+    if (photo) newRecipe.photo_path = await uploadPhoto(photo);
+  } catch (error) {
+    newRecipeMessage.textContent = error.message;
+    button.disabled = false;
+    return;
+  }
+
+  const { data: saved, error } = await database
+    .from("dishes")
+    .insert(newRecipe)
+    .select("id")
+    .single();
+
+  button.disabled = false;
+
+  if (error) {
+    newRecipeMessage.textContent =
+      "That didn't save. What you typed is still here, so check your connection and try again.";
+    return;
+  }
+
+  recipeFormParts.clear();
+  newRecipeMessage.textContent = `Saved! ${newRecipe.dish} is in your cookbook.`;
+  await showDishes();
+
+  // Moved to another screen while it saved? Then stay there.
+  const dish = allDishes.find((each) => each.id === saved.id);
+  if (currentScreen === "cookbook") showCookbook();
+  if (!dish || currentScreen !== "new-recipe") return;
+
+  // The recipe takes the form's place, so "Back" goes to the Cookbook, not to an empty form.
+  newRecipeMessage.textContent = "";
+  openedDishId = dish.id;
+  showRecipe(dish);
+  showScreen("recipe");
+  recipeCard.querySelector(".recipe-status").textContent = "Saved! It's in your cookbook.";
+  recipeHeading.focus({ preventScroll: true });
+});
 
 // ---------- We made it ----------
 
@@ -1583,6 +1756,18 @@ function sortHomeMeals(meals) {
   );
 }
 
+// Adds a photo, or a drawing if there isn't one.
+function addDishPicture(element, item, photoDescription, drawing) {
+  if (item.photo_path) {
+    addPhoto(element, item.photo_path, item.photoLink, photoDescription);
+    return;
+  }
+  const picture = document.createElement("img");
+  picture.src = drawing;
+  picture.alt = ""; // It's only a drawing, so screen readers can skip it.
+  element.append(picture);
+}
+
 // Builds one side of the comparison: a photo and both ratings.
 // "item" is the restaurant dish or the homemade meal. "drawing" is for when it has no photo.
 function createComparisonSide(title, item, photoDescription, drawing) {
@@ -1591,14 +1776,7 @@ function createComparisonSide(title, item, photoDescription, drawing) {
   heading.textContent = title;
   side.append(heading);
 
-  if (item.photo_path) {
-    addPhoto(side, item.photo_path, item.photoLink, photoDescription);
-  } else {
-    const picture = document.createElement("img");
-    picture.src = drawing;
-    picture.alt = ""; // It's only a drawing, so screen readers can skip it.
-    side.append(picture);
-  }
+  addDishPicture(side, item, photoDescription, drawing);
 
   const myScore = getMyRating(item)?.score;
   const partnerScore = getPartnerRating(item)?.score;
@@ -1850,6 +2028,9 @@ function openMadeForm(dish) {
     madeMessage.textContent = "";
   }
   madeDishName.textContent = dish.dish;
+  // Your own recipe has no restaurant price, so there's nothing to compare.
+  madeSavingHint.hidden = dish.is_own_recipe;
+  madeSaveButton.textContent = dish.is_own_recipe ? "Save" : "Save and compare";
   madeFormParts.updateDays();
   madeFormParts.showPhoto();
   openScreen("made");
@@ -2002,10 +2183,11 @@ function showScreen(name) {
   const allScreens = [
     { name: "journal", screen: journalScreen, button: showJournalButton },
     { name: "log", screen: logScreen, button: showLogButton },
-    // These three have no tab. You open them from a dish.
+    // These four have no tab. You open them from another screen.
     { name: "dish", screen: dishScreen },
     { name: "recipe", screen: recipeScreen },
     { name: "made", screen: madeScreen },
+    { name: "new-recipe", screen: newRecipeScreen },
     { name: "to-make", screen: toMakeScreen, button: showToMakeButton },
     { name: "cookbook", screen: cookbookScreen, button: showCookbookButton },
     { name: "account", screen: accountScreen, button: showAccountButton },
@@ -2020,7 +2202,7 @@ function showScreen(name) {
 
   currentScreen = name;
   // Screens with their own back button don't need the header.
-  pageHeader.hidden = ["dish", "recipe", "made"].includes(name);
+  pageHeader.hidden = ["dish", "recipe", "made", "new-recipe"].includes(name);
 
   window.scrollTo(0, 0); // Start each screen at the top.
 }
@@ -2085,8 +2267,11 @@ let journalMonth = getToday().slice(0, 7); // The month on screen, like "2026-12
 function getEntries() {
   const entries = [];
   for (const dish of allDishes) {
-    const place = [dish.restaurant, dish.location].filter(Boolean).join(", ") || "Eaten out";
-    entries.push({ date: dish.eaten_on, name: dish.dish, place, atHome: false, item: dish, dish });
+    // Your own recipe isn't a meal until you cook it.
+    if (!dish.is_own_recipe) {
+      const place = [dish.restaurant, dish.location].filter(Boolean).join(", ") || "Eaten out";
+      entries.push({ date: dish.eaten_on, name: dish.dish, place, atHome: false, item: dish, dish });
+    }
 
     for (const meal of dish.home_meals) {
       entries.push({
@@ -2306,10 +2491,7 @@ function openEntry({ item, dish }) {
 
 // Lists what can't go on the calendar yet. It stays hidden when everything has a date.
 function showNoDateList(allEntries) {
-  const entries = allEntries.filter(
-    // A homemade meal can only be edited while its dish is on the To make screen.
-    ({ date, item, dish }) => !date && (item === dish || dish.saved_dishes)
-  );
+  const entries = allEntries.filter(({ date }) => !date);
   noDate.hidden = entries.length === 0;
   noDateCount.textContent = entries.length;
 
@@ -2329,7 +2511,7 @@ function showNoDateList(allEntries) {
 }
 
 function showEmptyMonth() {
-  const isNew = allDishes.length === 0;
+  const isNew = getEntries().length === 0;
   dayDishes.replaceChildren();
   dayDishes.hidden = true;
   dayDetails.replaceChildren();
@@ -2369,28 +2551,35 @@ logFirstDishButton.addEventListener("click", () => {
 
 // ---------- Cookbook ----------
 
-// Shows every dish you've made, with the most recently cooked at the top.
+// Shows every dish you've made and all your own recipes, with the newest at the top.
 function showCookbook() {
-  const madeDishes = allDishes
-    .filter((dish) => dish.home_meals.length > 0)
+  const allRecipes = allDishes
+    .filter((dish) => dish.is_own_recipe || dish.home_meals.length > 0)
     .map((dish) => ({ dish, meals: sortHomeMeals(dish.home_meals) }))
-    .sort((a, b) => (b.meals[0].made_on ?? "").localeCompare(a.meals[0].made_on ?? ""));
+    .sort((a, b) => getCookbookDate(b).localeCompare(getCookbookDate(a)));
 
   const shown = makeAgainFilter.checked
-    ? madeDishes.filter(({ dish }) => dish.make_again)
-    : madeDishes;
+    ? allRecipes.filter(({ dish }) => dish.make_again)
+    : allRecipes;
 
   cookbookList.replaceChildren(...shown.map(({ dish, meals }) => createCookbookCard(dish, meals)));
 
-  if (madeDishes.length === 0) {
+  if (allRecipes.length === 0) {
     cookbookMessage.textContent =
-      "Nothing here yet. Cook a dish from your \"Make it at home\" list, tap \"We made it\", and it will show up here.";
+      "Nothing here yet. Cook a dish from your \"Make it at home\" list, and it will show up here. Or add a recipe of your own.";
   } else if (shown.length === 0) {
     cookbookMessage.textContent =
       "No dishes marked yet. Turn off the filter, then tap \"Would make again\" on your favourites.";
   } else {
     cookbookMessage.textContent = shown.length === 1 ? "1 dish" : `${shown.length} dishes`;
   }
+}
+
+// When you last cooked it. Your own recipe counts from the day you added it until you cook it.
+function getCookbookDate({ dish, meals }) {
+  const lastMade = meals[0]?.made_on;
+  if (lastMade) return lastMade;
+  return dish.is_own_recipe ? formatDate(new Date(dish.created_at)) : "";
 }
 
 // Builds one dish in the Cookbook. "meals" is every time you made it, newest first.
@@ -2400,29 +2589,31 @@ function createCookbookCard(dish, meals) {
   name.textContent = dish.dish;
 
   // Uses the newest photo of your version, even if you skipped the photo last time.
-  const mealWithPhoto = meals.find((meal) => meal.photo_path);
-  if (mealWithPhoto) {
-    addPhoto(card, mealWithPhoto.photo_path, mealWithPhoto.photoLink, `Photo of your homemade ${dish.dish}`);
-  }
+  // Your own recipe can use its own photo. No photo at all? Then it gets a drawing.
+  const picture = meals.find((meal) => meal.photo_path) ?? (dish.is_own_recipe ? dish : {});
+  addDishPicture(card, picture, `Photo of your homemade ${dish.dish}`, getDrawing(dish.dish, true));
 
   card.append(name);
-  addLine(card, dish.restaurant ? `Inspired by ${dish.restaurant}` : "");
+  if (dish.is_own_recipe) addLine(card, "Our recipe", "recipe-ready");
+  else addLine(card, dish.restaurant ? `Inspired by ${dish.restaurant}` : "");
 
-  const timesMade = meals.length === 1 ? "Made once" : `Made ${meals.length} times`;
-  const lastMade = meals[0].made_on;
+  const lastMade = meals[0]?.made_on;
+  let timesMade = `Made ${meals.length} times`;
+  if (meals.length === 0) timesMade = "Not cooked yet";
+  if (meals.length === 1) timesMade = "Made once";
   addLine(card, lastMade ? `${timesMade} · last on ${lastMade}` : timesMade);
 
-  if (dish.recipe_url) {
-    const recipeLink = document.createElement("a");
-    recipeLink.href = dish.recipe_url;
-    recipeLink.target = "_blank";
-    recipeLink.rel = "noopener noreferrer"; // The recipe site can't see or control this page.
-    recipeLink.textContent = "Open the recipe (new tab)";
-    recipeLink.setAttribute("aria-label", `Open the recipe for ${dish.dish} (new tab)`);
-    card.append(recipeLink);
-  }
+  const openButton = document.createElement("button");
+  openButton.type = "button";
+  openButton.dataset.dish = dish.id; // So "Back" can find it again.
+  openButton.className = "secondary";
+  openButton.textContent = hasRecipe(dish) || dish.is_own_recipe ? "Open the recipe" : "Open this dish";
+  openButton.setAttribute("aria-label", `${openButton.textContent}: ${dish.dish}`);
+  openButton.addEventListener("click", () => openRecipe(dish));
+  card.append(openButton);
 
-  card.append(createMakeAgainButton(dish));
+  // You can only make it again once you've made it.
+  if (meals.length > 0) card.append(createMakeAgainButton(dish));
   return card;
 }
 
@@ -2549,16 +2740,26 @@ async function uploadPhoto(file) {
 // ---------- The photo and days on a form ----------
 
 // "Log a dish" and "We made it" both have a photo and a row of days. This sets them up.
-// "getPlaceholder" gives the drawing to show until there's a photo.
 function setUpFormParts(form, getPlaceholder) {
+  const photoParts = setUpPhoto(form, getPlaceholder);
+  const { showDays, updateDays, getChosenDay } = setUpDays(form);
+
+  // Empties the form, ready for next time.
+  function clear() {
+    photoParts.clear();
+    showDays();
+  }
+
+  return { showPhoto: photoParts.showPhoto, updateDays, getChosenDay, clear };
+}
+
+// Sets up a form's photo box. "getPlaceholder" gives the drawing to show until there's a photo.
+function setUpPhoto(form, getPlaceholder) {
   const fields = form.elements;
   const preview = form.querySelector(".photo-preview");
   const photoLabel = form.querySelector(".photo-label");
   const photoMessage = form.querySelector(".photo-message");
   const removeButton = form.querySelector(".remove-photo");
-  const recentDays = form.querySelector(".recent-days");
-  const anotherDay = form.querySelector("[value=another]");
-  const anotherDate = form.querySelector(".another-date");
 
   // Shows the photo you picked. No photo? Shows the drawing this dish will get instead.
   function showPhoto() {
@@ -2591,6 +2792,24 @@ function setUpFormParts(form, getPlaceholder) {
     photoMessage.textContent = "Photo removed.";
     fields.photo.focus(); // This button has gone, so keep the keyboard's place.
   });
+
+  // Empties the whole form, including the photo.
+  function clear() {
+    form.reset();
+    lastUpload = { file: null, path: null };
+    photoMessage.textContent = "";
+    showPhoto();
+  }
+
+  return { showPhoto, clear };
+}
+
+// Sets up a form's row of days.
+function setUpDays(form) {
+  const fields = form.elements;
+  const recentDays = form.querySelector(".recent-days");
+  const anotherDay = form.querySelector("[value=another]");
+  const anotherDate = form.querySelector(".another-date");
 
   // Builds a button for each of the last seven days, ending with today.
   // They're radio buttons underneath, so the arrow keys move between them.
@@ -2634,17 +2853,8 @@ function setUpFormParts(form, getPlaceholder) {
     return anotherDay.checked ? getText(fields.date) : fields.day.value;
   }
 
-  // Empties the form, ready for next time.
-  function clear() {
-    form.reset();
-    lastUpload = { file: null, path: null };
-    photoMessage.textContent = "";
-    showPhoto();
-    showDays();
-  }
-
   showDays();
-  return { showPhoto, updateDays, getChosenDay, clear };
+  return { showDays, updateDays, getChosenDay };
 }
 
 // Builds one day to tap, like "Thu 31".
@@ -2677,6 +2887,15 @@ const logFormParts = setUpFormParts(form, () => getDrawing(form.elements.dish.va
 const madeFormParts = setUpFormParts(madeForm, () => {
   const dish = allDishes.find((each) => each.id === madeDishId);
   return getDrawing(dish?.dish ?? "", true);
+});
+
+const recipeFormParts = setUpPhoto(newRecipeForm, () =>
+  getDrawing(newRecipeForm.elements.dish.value, true)
+);
+
+// The drawing follows the recipe's name as you type.
+newRecipeForm.elements.dish.addEventListener("input", () => {
+  if (!newRecipeForm.elements.photo.files[0]) recipeFormParts.showPhoto();
 });
 
 // ---------- The "Log a dish" form ----------

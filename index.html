@@ -345,14 +345,55 @@
               <input id="made-cost" name="cost" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" aria-describedby="made-hint">
             </div>
           </div>
-          <p id="made-hint" class="hint">Fill in both to see what you saved. A rough grocery cost is fine.</p>
+          <p id="made-hint" class="hint"><span id="made-saving-hint">Fill in both to see what you saved.</span> A rough grocery cost is fine.</p>
 
           <label for="made-notes">Notes on your version</label>
           <textarea id="made-notes" name="notes" rows="3" maxlength="1000"></textarea>
 
-          <button type="submit">Save and compare</button>
+          <button id="made-save" type="submit">Save and compare</button>
         </form>
         <p id="made-message" role="status"></p>
+      </section>
+
+      <section id="new-recipe-screen" aria-labelledby="new-recipe-heading" hidden>
+        <div class="title-bar">
+          <button class="back-button" type="button" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <h2 id="new-recipe-heading" tabindex="-1">Add a recipe</h2>
+        </div>
+
+        <form id="new-recipe-form" class="meal-form">
+          <div class="photo-box">
+            <!-- A drawing until you add a photo. Decorative, so it has no description. -->
+            <img class="photo-preview" src="images/home.svg" alt="">
+            <input id="new-recipe-photo" class="visually-hidden" name="photo" type="file" accept="image/*">
+            <label for="new-recipe-photo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              <span class="photo-label">Add a photo</span>
+            </label>
+          </div>
+          <button class="remove-photo secondary" type="button" hidden>Remove photo</button>
+          <p class="photo-message" role="status"></p>
+
+
+          <!-- The pattern means "at least one character that isn't a space" -->
+          <label for="new-recipe-name">Recipe name (required)</label>
+          <input id="new-recipe-name" name="dish" type="text" maxlength="100" pattern=".*\S.*" title="Enter the recipe's name" autocomplete="off" required>
+
+          <label for="new-recipe-ingredients">Ingredients, one per line</label>
+          <textarea id="new-recipe-ingredients" name="ingredients" rows="6" maxlength="5000"></textarea>
+
+          <label for="new-recipe-steps">Steps, one per line</label>
+          <textarea id="new-recipe-steps" name="steps" rows="6" maxlength="10000" aria-describedby="new-recipe-steps-hint"></textarea>
+          <p id="new-recipe-steps-hint" class="hint">We'll number them for you.</p>
+
+          <label for="new-recipe-link">Recipe link</label>
+          <input id="new-recipe-link" name="link" type="url" maxlength="2000" pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" title="Paste the full link, starting with https://" autocomplete="off">
+
+          <button type="submit">Save recipe</button>
+        </form>
+        <p id="new-recipe-message" role="status"></p>
       </section>
 
       <section id="to-make-screen" aria-labelledby="home-heading" hidden>
@@ -364,7 +405,8 @@
 
       <section id="cookbook-screen" aria-labelledby="cookbook-heading" hidden>
         <h2 id="cookbook-heading">Your cookbook</h2>
-        <p>Every dish you've cooked together.</p>
+        <p>Every dish you've cooked together, plus your own recipes.</p>
+        <button id="add-recipe" type="button">Add a recipe</button>
 
         <label class="checkbox" for="make-again-filter">
           <input id="make-again-filter" type="checkbox">

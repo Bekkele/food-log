@@ -975,6 +975,22 @@ button.secondary {
   list-style: none;
 }
 
+#recipe-card .steps-heading {
+  margin-top: calc(var(--space) * 1.5);
+}
+
+/* Room on the left for the numbers */
+.steps {
+  margin: 0;
+  padding-left: 1.75rem;
+}
+
+.steps li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.steps li,
 .ingredients li {
   padding: 0.625rem 0;
   border-bottom: 1px solid var(--line);
@@ -987,6 +1003,7 @@ button.secondary {
 
 /* Every photo gets the same shape, so the list looks tidy. */
 .home-meals img:not(.picture),
+.own-recipe img,
 .comparison img,
 #cookbook-list img:not(.picture) {
   display: block;
@@ -995,6 +1012,12 @@ button.secondary {
   margin-bottom: var(--space);
   border-radius: var(--radius);
   object-fit: cover;
+}
+
+/* A shallower picture, so the ingredients stay in view */
+.own-recipe img {
+  aspect-ratio: 16 / 9;
+  max-height: 16rem;
 }
 
 /* Keeps the line breaks people type in their notes. */
@@ -1055,13 +1078,6 @@ summary {
 .home-meals .edit-meal label,
 #dish-card .edit-dish label {
   margin-top: var(--space);
-}
-
-/* Recipe links */
-#cookbook-list a {
-  display: inline-block;
-  padding: 0.5rem 0;
-  color: var(--accent);
 }
 
 /* Each time you cooked a dish */
