@@ -355,6 +355,14 @@
         <p id="made-message" role="status"></p>
       </section>
 
+      <!-- The restaurant dish beside your version, and what you saved. app.js fills it in. -->
+      <section id="compare-screen" aria-labelledby="compare-heading" hidden>
+        <button class="back-button" type="button" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div id="compare-card"></div>
+      </section>
+
       <section id="new-recipe-screen" aria-labelledby="new-recipe-heading" hidden>
         <div class="title-bar">
           <button class="back-button" type="button" aria-label="Back">
@@ -404,17 +412,17 @@
       </section>
 
       <section id="cookbook-screen" aria-labelledby="cookbook-heading" hidden>
-        <h2 id="cookbook-heading">Your cookbook</h2>
-        <p>Every dish you've cooked together, plus your own recipes.</p>
+        <h2 id="cookbook-heading" tabindex="-1">Your cookbook</h2>
         <button id="add-recipe" type="button">Add a recipe</button>
 
-        <label class="checkbox" for="make-again-filter">
-          <input id="make-again-filter" type="checkbox">
-          Only show dishes we'd make again
-        </label>
+        <div id="cookbook-filter" role="group" aria-label="Which dishes to show">
+          <button id="show-everything" class="secondary" type="button" aria-pressed="true">Everything</button>
+          <button id="show-make-again" class="secondary" type="button" aria-pressed="false">Would make again</button>
+        </div>
 
         <p id="cookbook-message" role="status"></p>
-        <ul id="cookbook-list"></ul>
+        <!-- app.js adds a grid for each month here -->
+        <div id="cookbook-list"></div>
       </section>
 
       <section id="account-screen" aria-labelledby="account-heading" hidden>

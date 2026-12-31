@@ -115,9 +115,13 @@ const homeIntro = document.querySelector("#home-intro");
 const dishCard = document.querySelector("#dish-card");
 const toMakeScreen = document.querySelector("#to-make-screen");
 const cookbookScreen = document.querySelector("#cookbook-screen");
+const cookbookHeading = document.querySelector("#cookbook-heading");
 const cookbookMessage = document.querySelector("#cookbook-message");
 const cookbookList = document.querySelector("#cookbook-list");
-const makeAgainFilter = document.querySelector("#make-again-filter");
+const showEverythingButton = document.querySelector("#show-everything");
+const showMakeAgainButton = document.querySelector("#show-make-again");
+const compareScreen = document.querySelector("#compare-screen");
+const compareCard = document.querySelector("#compare-card");
 const showAccountButton = document.querySelector("#show-account");
 const accountScreen = document.querySelector("#account-screen");
 const accountEmail = document.querySelector("#account-email");
@@ -152,6 +156,7 @@ function clearFoodLog() {
   forgetPlaces();
   dishCard.replaceChildren();
   recipeCard.replaceChildren();
+  compareCard.replaceChildren();
   homeList.replaceChildren();
   clearDishForm();
   madeFormParts.clear();
@@ -167,7 +172,7 @@ function clearFoodLog() {
   noDateList.replaceChildren();
   cookbookList.replaceChildren();
   cookbookMessage.textContent = "";
-  makeAgainFilter.checked = false;
+  onlyMakeAgain = false;
   listMessage.textContent = "";
   hidePartnerSection();
   hideProfile();
@@ -863,6 +868,8 @@ async function showDishes() {
 // We remember each place you came from, so "Back" can retrace your steps.
 let placesBefore = [];
 let openedDishId = null; // The dish those screens are showing.
+let openedMealId = null; // The homemade version the compare screen is showing.
+let afterReturn = null; // Something to show once you're back on a screen, like what you just saved.
 
 function getOpenedDish() {
   return allDishes.find((dish) => dish.id === openedDishId);
@@ -875,6 +882,7 @@ function openScreen(name, itemId) {
     scroll: window.scrollY,
     button: document.activeElement,
     itemId,
+    mealId: openedMealId,
   });
   // Adds a step to the browser's history, so the phone's back button goes back one screen
   // instead of leaving Food Log.
@@ -883,10 +891,11 @@ function openScreen(name, itemId) {
 }
 
 // Goes back to a place you came from, at the same spot on the page.
-function returnTo({ screen, scroll, button, itemId }) {
+function returnTo({ screen, scroll, button, itemId, mealId }) {
   // Redraw it first, so it includes anything you've just changed.
   if (screen === "dish") showDish(getOpenedDish());
   if (screen === "recipe") showRecipe(getOpenedDish());
+  if (screen === "compare") showCompare(getOpenedDish(), mealId);
   if (screen === "journal") showJournal(itemId);
   if (screen === "to-make") showHomeList();
   if (screen === "cookbook") showCookbook();
@@ -897,16 +906,16 @@ function returnTo({ screen, scroll, button, itemId }) {
     button = dayDetails.querySelector("button");
   } else if (screen === "to-make") {
     button = homeList.querySelector(`[data-dish="${openedDishId}"]`) ?? homeHeading;
+  } else if (screen === "compare") {
+    button = compareCard.querySelector("h2"); // Redrawn, so the old button has gone.
   } else if (screen === "cookbook" && button !== addRecipeButton) {
     button = cookbookList.querySelector(`[data-dish="${openedDishId}"]`) ?? addRecipeButton;
   }
   button?.focus({ preventScroll: true });
   window.scrollTo(0, scroll);
 
-  if (screen === "recipe" && justMade) {
-    showNewVersion(getOpenedDish());
-    justMade = null;
-  }
+  afterReturn?.();
+  afterReturn = null;
 }
 
 // Starts fresh when you tap a tab, and tidies the browser's history to match.
@@ -1169,7 +1178,7 @@ function addComment(element, person, name, comment) {
 // Builds the rating part of a card: five buttons, both ratings, and your comment.
 // "item" is a dish or a homemade meal. "table" is where its ratings are kept,
 // and "idColumn" is the column there that says what was rated.
-function createRating(item, name, table, idColumn, onRatingChange) {
+function createRating(item, name, table, idColumn, onRatingChange = () => {}) {
   let myRating = getMyRating(item);
   const partnerRating = getPartnerRating(item);
   let isSaving = false;
@@ -1375,23 +1384,26 @@ function createDishRow(dish, title, onClick) {
 
 // ---------- The recipe screen ----------
 
-// Opens a dish's recipe. "meal" is the homemade version you tapped in the Journal, if you did.
-function openRecipe(dish, meal) {
+// Opens a dish's recipe. "itemId" is what you tapped in the Journal, if you came from there.
+// "show" can bring people to one part of the recipe, like a homemade version.
+function openRecipe(dish, { itemId, show } = {}) {
   // Came here from this recipe? Then go back, so the steps don't pile up.
   if (placesBefore.at(-1)?.screen === "recipe") {
+    afterReturn = show;
     history.back();
     return;
   }
   openedDishId = dish.id;
   showRecipe(dish);
-  openScreen("recipe", meal?.id);
+  openScreen("recipe", itemId);
+  if (show) show();
+  else recipeHeading.focus({ preventScroll: true });
+}
 
-  if (meal) {
-    meal.item.focus({ preventScroll: true });
-    meal.item.scrollIntoView();
-  } else {
-    recipeHeading.focus({ preventScroll: true });
-  }
+// Brings people to one homemade version on the recipe screen.
+function goToMeal(meal) {
+  meal.item.focus({ preventScroll: true });
+  meal.item.scrollIntoView();
 }
 
 // Puts a recipe on the screen. Each dish keeps the same card, so a recipe you're
@@ -1401,6 +1413,7 @@ function showRecipe(dish) {
   dish.recipeCard ??= createRecipeCard(dish);
   dish.updateVersions();
   recipeCard.replaceChildren(dish.recipeCard);
+  compareCard.replaceChildren(); // Both can have a box for the same comment, so keep only one.
 }
 
 // Tidies pasted text: one thing per line, with no blank lines or extra spaces.
@@ -1616,7 +1629,7 @@ function createRecipeCard(dish) {
   madeButton.type = "button";
   madeButton.addEventListener("click", () => openMadeForm(dish));
 
-  // Each time you made it, with the latest one beside the original.
+  // Each time you made it.
   const versions = document.createElement("div");
   const versionsHeading = document.createElement("h3");
   const versionsMessage = document.createElement("p");
@@ -1626,17 +1639,15 @@ function createRecipeCard(dish) {
   versionsMessage.className = "versions-message";
   versionsMessage.setAttribute("role", "status");
 
-  const comparison = createComparison(dish);
-  const homeMeals = createHomeMeals(dish, comparison.update);
+  const homeMeals = createHomeMeals(dish);
   versions.append(versionsHeading, versionsMessage);
-  // Your own recipe has no restaurant version to compare with.
-  if (!dish.is_own_recipe) versions.append(comparison.element);
+  // Restaurant dishes have this on the compare screen instead.
+  if (dish.is_own_recipe) versions.append(createMakeAgain(dish));
   versions.append(homeMeals.element);
 
   dish.updateVersions = () => {
     versions.hidden = dish.home_meals.length === 0;
     madeButton.textContent = dish.home_meals.length === 0 ? "We made it" : "We made it again";
-    comparison.update();
     homeMeals.update();
   };
 
@@ -1768,23 +1779,6 @@ function addDishPicture(element, item, photoDescription, drawing) {
   element.append(picture);
 }
 
-// Builds one side of the comparison: a photo and both ratings.
-// "item" is the restaurant dish or the homemade meal. "drawing" is for when it has no photo.
-function createComparisonSide(title, item, photoDescription, drawing) {
-  const side = document.createElement("div");
-  const heading = document.createElement("h4");
-  heading.textContent = title;
-  side.append(heading);
-
-  addDishPicture(side, item, photoDescription, drawing);
-
-  const myScore = getMyRating(item)?.score;
-  const partnerScore = getPartnerRating(item)?.score;
-  addLine(side, `You: ${myScore ? `${myScore} out of 5` : "not rated yet"}`);
-  addLine(side, `${partner.name ?? "Your partner"}: ${partnerScore ? `${partnerScore} out of 5` : "not rated yet"}`);
-  return side;
-}
-
 // Works out what you saved by cooking: the restaurant price plus tip, minus what yours cost.
 // The restaurant cost is scaled to the number of servings you made, so it's a fair match.
 // Gives back null if a cost or a number of servings is missing. No tip counts as $0.
@@ -1799,62 +1793,258 @@ function getSaving(dish, meal) {
   return { restaurantCost: restaurantCents / 100, amount: (restaurantCents - homeCents) / 100 };
 }
 
-// Adds the saving under the comparison, with the two costs so you can check the sum.
-function addSaving(element, dish, meal) {
-  const saving = getSaving(dish, meal);
-  if (!saving) return;
+// ---------- The compare screen ----------
 
+// Opens the restaurant dish beside one of your versions.
+function openCompare(dish, meal) {
+  // Came here from this screen? Then go back, so the steps don't pile up.
+  const place = placesBefore.at(-1);
+  if (place?.screen === "compare") {
+    place.mealId = meal.id; // You may have picked a different version.
+    place.scroll = 0;
+    history.back();
+    return;
+  }
+  openedDishId = dish.id;
+  openScreen("compare"); // Before changing the meal, so "Back" remembers the last one.
+  showCompare(dish, meal.id);
+  compareCard.querySelector("h2").focus({ preventScroll: true });
+}
+
+// Builds the screen fresh each time, so it includes anything you've just changed.
+function showCompare(dish, mealId) {
+  openedMealId = mealId;
+  const meal = dish.home_meals.find((each) => each.id === mealId);
+
+  const heading = document.createElement("h2");
+  heading.id = "compare-heading";
+  heading.tabIndex = -1; // Lets us move the keyboard's place to the heading.
+  heading.textContent = `${dish.dish} came home`;
+
+  const status = document.createElement("p");
+  status.className = "compare-message";
+  status.setAttribute("role", "status");
+
+  const ratings = document.createElement("div");
+  ratings.className = "compare-ratings";
+  function showRatings() {
+    ratings.replaceChildren(
+      createCompareSide(dish.restaurant ?? "The original", dish),
+      createCompareSide("Our version", meal)
+    );
+  }
+  showRatings();
+
+  recipeCard.replaceChildren(); // Both can have a box for the same comment, so keep only one.
+  compareCard.replaceChildren(createCompareMap(dish, meal), heading, status, ratings);
+
+  // Haven't rated your version yet? Then do it here.
+  if (!getMyRating(meal)) {
+    compareCard.append(
+      createRating(meal, `your homemade ${dish.dish}`, "home_ratings", "home_meal_id", () => {
+        meal.item = null; // Rebuild it on the recipe screen, with the new rating.
+        showRatings();
+      })
+    );
+  }
+
+  const recipeButton = document.createElement("button");
+  recipeButton.type = "button";
+  recipeButton.className = "secondary";
+  recipeButton.textContent = hasRecipe(dish) ? "Open the recipe" : "Add a recipe";
+  recipeButton.addEventListener("click", () => openRecipe(dish));
+  compareCard.append(createSaving(dish, meal), createMakeAgain(dish));
+
+  // Came from the Cookbook? Then "Back" already takes you there.
+  if (placesBefore.at(-1)?.screen !== "cookbook") {
+    const cookbookButton = document.createElement("button");
+    cookbookButton.type = "button";
+    cookbookButton.textContent = "See it in your cookbook";
+    cookbookButton.addEventListener("click", () => {
+      openCookbook();
+      cookbookHeading.focus({ preventScroll: true }); // This button has gone, so keep the keyboard's place.
+    });
+    compareCard.append(cookbookButton);
+  }
+  compareCard.append(recipeButton);
+}
+
+// The map at the top: the restaurant's dish on one side, and yours on the other.
+function createCompareMap(dish, meal) {
+  const map = document.createElement("div");
+  map.className = "compare-map";
+  map.append(
+    createMapPicture(
+      dish.photoLink ?? getDrawing(dish.dish, false),
+      dish.photoLink ? `Photo of the original ${dish.dish}` : "",
+      [dish.eaten_on, dish.restaurant ?? "the original"]
+    ),
+    createMapPicture(
+      meal.photoLink ?? getDrawing(dish.dish, true),
+      meal.photoLink ? `Photo of your homemade ${dish.dish}` : "",
+      [meal.made_on, "our version"]
+    )
+  );
+  return map;
+}
+
+function createMapPicture(link, description, caption) {
+  const figure = document.createElement("figure");
+  const picture = document.createElement("img");
+  const words = document.createElement("figcaption");
+  picture.src = link;
+  picture.alt = description; // Empty for a drawing, so screen readers skip it.
+  words.textContent = caption.filter(Boolean).join(", ");
+  figure.append(picture, words);
+  return figure;
+}
+
+// One side's name and both ratings.
+function createCompareSide(title, item) {
+  const side = document.createElement("div");
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  side.append(heading, createScores(item));
+  return side;
+}
+
+// Shows each person's picture with their score. The grid in the Cookbook uses it too.
+function createScores(item) {
+  const scores = document.createElement("span");
+  scores.className = "scores";
+
+  const people = [
+    { person: me, name: "You", rating: getMyRating(item) },
+    { person: partner, name: partner.name ?? "Your partner", rating: getPartnerRating(item) },
+  ].filter(({ rating }) => rating);
+
+  for (const { person, name, rating } of people) {
+    const score = document.createElement("span");
+    // Only screen readers get the name. On screen, the picture says who it is.
+    score.append(createPicture(person), createSpan(`${name}: `, "visually-hidden"), String(rating.score));
+    scores.append(score);
+  }
+  if (people.length === 0) scores.append(createSpan("Not rated yet", "still-to-rate"));
+  return scores;
+}
+
+// Shows what you saved, with the two costs so you can check the sum.
+function createSaving(dish, meal) {
   const box = document.createElement("div");
+  const saving = getSaving(dish, meal);
   box.className = "saving";
+  if (!saving) return createMissingCost(dish, meal);
 
   if (saving.amount > 0) {
-    addLine(box, `You saved ${formatPrice(saving.amount)}!`, "saving-amount");
-  } else if (saving.amount === 0) {
-    addLine(box, "Yours cost the same as eating out, and you made it yourselves!", "saving-amount");
+    const amount = document.createElement("p");
+    const number = document.createElement("strong");
+    amount.className = "big-saving";
+    const currency = document.createElement("small");
+    currency.textContent = " CAD";
+    number.append(`$${saving.amount.toFixed(2)}`, currency);
+    amount.append(number, " saved by making it yourselves");
+    box.append(amount);
   } else {
+    box.classList.add("no-saving");
     addLine(
       box,
-      `Yours cost ${formatPrice(-saving.amount)} more this time. A homemade meal together is still a treat.`,
+      saving.amount === 0
+        ? "It cost the same as eating out, and you made it yourselves!"
+        : `This one cost ${formatPrice(-saving.amount)} more at home. You still made it together.`,
       "saving-amount"
     );
   }
 
-  addLine(
-    box,
-    `For ${formatServings(meal.servings)}: ${formatPrice(saving.restaurantCost)} at the restaurant${dish.tip_cad ? " with tip" : ""}, ${formatPrice(meal.cost_cad)} at home.`
-  );
-  element.append(box);
+  const servings = formatServings(meal.servings);
+  addCost(box, `${servings} out${dish.tip_cad ? ", with tip" : ""}`, saving.restaurantCost);
+  addCost(box, `${servings} at home`, meal.cost_cad);
+  return box;
 }
 
-// Shows the restaurant dish beside the latest version you made, and what you saved.
-function createComparison(dish) {
-  const element = document.createElement("div");
-  element.className = "comparison";
+function addCost(box, text, price) {
+  const line = document.createElement("p");
+  const amount = document.createElement("strong");
+  line.className = "cost";
+  amount.textContent = formatPrice(price);
+  line.append(createSpan(text, ""), " ", amount);
+  box.append(line);
+}
 
-  function update() {
-    const [latestMeal] = sortHomeMeals(dish.home_meals);
-    element.hidden = !latestMeal; // Nothing to compare until you've made it.
-    if (!latestMeal) return;
+// Can't work out the saving yet? Offers to add the number that's missing.
+function createMissingCost(dish, meal) {
+  const box = document.createElement("div");
+  const button = document.createElement("button");
+  box.className = "saving no-saving";
+  button.type = "button";
+  button.className = "secondary";
 
-    element.replaceChildren(
-      createComparisonSide(
-        "The original",
-        dish,
-        `Photo of the original ${dish.dish}`,
-        getDrawing(dish.dish, false)
-      ),
-      createComparisonSide(
-        dish.home_meals.length > 1 ? "Your latest version" : "Your version",
-        latestMeal,
-        `Photo of your homemade ${dish.dish}`,
-        getDrawing(dish.dish, true)
-      )
+  if (meal.cost_cad === null || !meal.servings) {
+    addLine(box, "Add your cost and servings to see what you saved.", "saving-amount");
+    button.textContent = "Add your cost";
+    button.addEventListener("click", () =>
+      openRecipe(dish, {
+        show: () => {
+          goToMeal(meal);
+          meal.item.querySelector(".edit-meal").open = true;
+          const missing = meal.cost_cad === null ? "cost" : "servings";
+          meal.item.querySelector(`[id^="made-${missing}"]`).focus();
+        },
+      })
     );
-    addSaving(element, dish, latestMeal);
+  } else {
+    addLine(box, "Add the restaurant's price and servings to see what you saved.", "saving-amount");
+    button.textContent = "Add the price";
+    button.addEventListener("click", () => {
+      openDish(dish);
+      dishCard.querySelector(".edit-dish").open = true;
+      const missing = dish.price_cad === null ? "price" : "servings";
+      dishCard.querySelector(`[id^="edit-${missing}"]`).focus();
+    });
   }
+  box.append(button);
+  return box;
+}
 
-  update();
-  return { element, update };
+// Builds the "We would make it again" tick box. It's shared, so either of you can change it.
+function createMakeAgain(dish) {
+  const container = document.createElement("div");
+  const label = document.createElement("label");
+  const box = document.createElement("input");
+  const status = document.createElement("p");
+
+  label.className = "checkbox";
+  box.type = "checkbox";
+  box.checked = Boolean(dish.make_again);
+  label.append(box, "We would make it again");
+  status.setAttribute("role", "status");
+
+  box.addEventListener("change", async () => {
+    const isMarked = box.checked;
+    box.disabled = true; // Wait for this to finish saving before the next tap.
+    status.textContent = "Saving…";
+
+    // ignoreDuplicates: if your partner marked it a moment ago, that's fine too.
+    const table = database.from("make_again");
+    const { error } = isMarked
+      ? await table.upsert({ dish_id: dish.id }, { onConflict: "dish_id", ignoreDuplicates: true })
+      : await table.delete().eq("dish_id", dish.id);
+
+    box.disabled = false;
+    // A box that's turned off loses the keyboard's place, so put it back.
+    if (document.activeElement === document.body) box.focus({ preventScroll: true });
+
+    if (error) {
+      box.checked = !isMarked; // Show what's really saved.
+      status.textContent = "That didn't save. Check your connection and try again.";
+      return;
+    }
+
+    dish.make_again = isMarked ? { created_at: new Date().toISOString() } : null;
+    status.textContent = isMarked ? "Saved to your favourites to make again." : "Unmarked.";
+  });
+
+  container.append(label, status);
+  return container;
 }
 
 // Makes the boxes for "Edit this version", already filled in.
@@ -1970,7 +2160,7 @@ function createEditMeal(name, meal, onEdit) {
 }
 
 // Builds one homemade meal, with its photo, details, ratings and edit form.
-function createHomeMealItem(dish, meal, onChange, onEdit) {
+function createHomeMealItem(dish, meal, onEdit) {
   const item = document.createElement("li");
   item.tabIndex = -1; // Lets us move the keyboard's place here from the Journal.
   const name = meal.made_on
@@ -1980,17 +2170,27 @@ function createHomeMealItem(dish, meal, onChange, onEdit) {
   addPhoto(item, meal.photo_path, meal.photoLink, `Photo of ${name}`);
   addLine(item, "You made it!", "made-it");
   addLine(item, describeHomeMeal(meal));
+  const saved = getSaving(dish, meal)?.amount;
+  if (saved > 0) addLine(item, `You saved ${formatPrice(saved)}`, "recipe-ready");
   addLine(item, meal.notes, "notes");
-  item.append(
-    createRating(meal, name, "home_ratings", "home_meal_id", onChange),
-    createEditMeal(name, meal, onEdit)
-  );
+  item.append(createRating(meal, name, "home_ratings", "home_meal_id"));
+
+  // Your own recipe has no restaurant version to compare with.
+  if (!dish.is_own_recipe) {
+    const compareButton = document.createElement("button");
+    compareButton.type = "button";
+    compareButton.className = "secondary";
+    compareButton.textContent = "Compare with the original";
+    compareButton.addEventListener("click", () => openCompare(dish, meal));
+    item.append(compareButton);
+  }
+
+  item.append(createEditMeal(name, meal, onEdit));
   return item;
 }
 
 // Builds the list of every time you've cooked a dish.
-// "onChange" runs when one has a new rating or was edited.
-function createHomeMeals(dish, onChange) {
+function createHomeMeals(dish) {
   const element = document.createElement("ul");
   element.className = "home-meals";
   element.setAttribute("aria-label", `Times you made ${dish.dish}`);
@@ -1998,7 +2198,7 @@ function createHomeMeals(dish, onChange) {
   function update() {
     // Each meal keeps the same item, so a comment you're halfway through typing isn't lost.
     for (const meal of dish.home_meals) {
-      meal.item ??= createHomeMealItem(dish, meal, onChange, showEditedMeal);
+      meal.item ??= createHomeMealItem(dish, meal, showEditedMeal);
     }
     element.replaceChildren(...sortHomeMeals(dish.home_meals).map((meal) => meal.item));
   }
@@ -2007,7 +2207,6 @@ function createHomeMeals(dish, onChange) {
   function showEditedMeal(meal) {
     meal.item = null;
     update(); // A new date can also move it up or down the list.
-    onChange();
     meal.item.querySelector(".edit-status").textContent = "Changes saved.";
     meal.item.querySelector(".edit-meal summary").focus();
   }
@@ -2018,7 +2217,6 @@ function createHomeMeals(dish, onChange) {
 // ---------- The "We made it" screen ----------
 
 let madeDishId = null; // The dish the form is for.
-let justMade = null; // The meal you just saved, until we've shown it to you.
 
 function openMadeForm(dish) {
   // Keep what you typed if you come back to the same dish. Another dish starts empty.
@@ -2088,14 +2286,25 @@ madeForm.addEventListener("submit", async (event) => {
   madeFormParts.clear();
   madeMessage.textContent = "";
 
-  // Go back to the recipe, where you can rate it and see what you saved.
   // Moved to another screen while it saved? Then stay there.
   if (currentScreen !== "made") return;
-  justMade = meal;
-  history.back();
+
+  // Your own recipe has nothing to compare with, so go back to it and rate it there.
+  if (dish.is_own_recipe) {
+    afterReturn = () => showNewVersion(dish);
+    history.back();
+    return;
+  }
+
+  // The compare screen takes the form's place, so "Back" goes to the recipe, not to an empty form.
+  showCompare(dish, meal.id);
+  showScreen("compare");
+  compareCard.querySelector(".compare-message").textContent =
+    "Saved! Nice work, chefs. How did it turn out?";
+  compareCard.querySelector("h2").focus({ preventScroll: true });
 });
 
-// Shows the version you just saved, beside the original.
+// Shows the version of your own recipe that you just saved.
 function showNewVersion(dish) {
   const card = dish.recipeCard;
   card.querySelector(".versions-message").textContent =
@@ -2183,10 +2392,11 @@ function showScreen(name) {
   const allScreens = [
     { name: "journal", screen: journalScreen, button: showJournalButton },
     { name: "log", screen: logScreen, button: showLogButton },
-    // These four have no tab. You open them from another screen.
+    // These five have no tab. You open them from another screen.
     { name: "dish", screen: dishScreen },
     { name: "recipe", screen: recipeScreen },
     { name: "made", screen: madeScreen },
+    { name: "compare", screen: compareScreen },
     { name: "new-recipe", screen: newRecipeScreen },
     { name: "to-make", screen: toMakeScreen, button: showToMakeButton },
     { name: "cookbook", screen: cookbookScreen, button: showCookbookButton },
@@ -2202,7 +2412,7 @@ function showScreen(name) {
 
   currentScreen = name;
   // Screens with their own back button don't need the header.
-  pageHeader.hidden = ["dish", "recipe", "made", "new-recipe"].includes(name);
+  pageHeader.hidden = ["dish", "recipe", "made", "compare", "new-recipe"].includes(name);
 
   window.scrollTo(0, 0); // Start each screen at the top.
 }
@@ -2227,11 +2437,13 @@ showToMakeButton.addEventListener("click", () => {
 
 showAccountButton.addEventListener("click", () => showScreen("account"));
 
-showCookbookButton.addEventListener("click", () => {
+function openCookbook() {
   forgetPlaces();
   showCookbook();
   showScreen("cookbook");
-});
+}
+
+showCookbookButton.addEventListener("click", openCookbook);
 
 // ---------- Drawings ----------
 
@@ -2486,7 +2698,7 @@ function createRatingScale(item) {
 // Opens what you tapped: a restaurant dish, or the recipe with the version you made.
 function openEntry({ item, dish }) {
   if (item === dish) openDish(dish, item.id);
-  else openRecipe(dish, item);
+  else openRecipe(dish, { itemId: item.id, show: () => goToMeal(item) });
 }
 
 // Lists what can't go on the calendar yet. It stays hidden when everything has a date.
@@ -2551,27 +2763,39 @@ logFirstDishButton.addEventListener("click", () => {
 
 // ---------- Cookbook ----------
 
-// Shows every dish you've made and all your own recipes, with the newest at the top.
+let onlyMakeAgain = false; // Which of the two filter buttons is on.
+
+// Shows every dish you've made and all your own recipes, grouped by month, newest first.
 function showCookbook() {
   const allRecipes = allDishes
     .filter((dish) => dish.is_own_recipe || dish.home_meals.length > 0)
     .map((dish) => ({ dish, meals: sortHomeMeals(dish.home_meals) }))
     .sort((a, b) => getCookbookDate(b).localeCompare(getCookbookDate(a)));
 
-  const shown = makeAgainFilter.checked
-    ? allRecipes.filter(({ dish }) => dish.make_again)
-    : allRecipes;
+  const shown = onlyMakeAgain ? allRecipes.filter(({ dish }) => dish.make_again) : allRecipes;
 
-  cookbookList.replaceChildren(...shown.map(({ dish, meals }) => createCookbookCard(dish, meals)));
+  showEverythingButton.setAttribute("aria-pressed", !onlyMakeAgain);
+  showMakeAgainButton.setAttribute("aria-pressed", onlyMakeAgain);
+
+  // Put each dish in its month, like "2026-12". Dishes with no date share the last group.
+  const months = new Map();
+  for (const recipe of shown) {
+    const month = getCookbookDate(recipe).slice(0, 7);
+    if (!months.has(month)) months.set(month, []);
+    months.get(month).push(recipe);
+  }
+  cookbookList.replaceChildren(
+    ...[...months].map(([month, recipes]) => createCookbookMonth(month, recipes))
+  );
 
   if (allRecipes.length === 0) {
     cookbookMessage.textContent =
       "Nothing here yet. Cook a dish from your \"Make it at home\" list, and it will show up here. Or add a recipe of your own.";
   } else if (shown.length === 0) {
     cookbookMessage.textContent =
-      "No dishes marked yet. Turn off the filter, then tap \"Would make again\" on your favourites.";
+      "None marked yet. Open a dish you've cooked and tick \"We would make it again\".";
   } else {
-    cookbookMessage.textContent = shown.length === 1 ? "1 dish" : `${shown.length} dishes`;
+    cookbookMessage.textContent = "";
   }
 }
 
@@ -2582,92 +2806,69 @@ function getCookbookDate({ dish, meals }) {
   return dish.is_own_recipe ? formatDate(new Date(dish.created_at)) : "";
 }
 
-// Builds one dish in the Cookbook. "meals" is every time you made it, newest first.
-function createCookbookCard(dish, meals) {
-  const card = document.createElement("li");
-  const name = document.createElement("h3");
-  name.textContent = dish.dish;
+// Builds one month: its name, how many dishes, and a grid of them.
+function createCookbookMonth(month, recipes) {
+  const section = document.createElement("section");
+  const top = document.createElement("div");
+  const heading = document.createElement("h3");
+  const grid = document.createElement("ul");
+
+  top.className = "cookbook-month";
+  heading.textContent = month ? formatMonth(month) : "No date";
+  top.append(heading, createSpan(recipes.length === 1 ? "1 dish" : `${recipes.length} dishes`, ""));
+
+  grid.className = "cookbook-grid";
+  for (const { dish, meals } of recipes) {
+    const item = document.createElement("li");
+    item.append(createCookbookTile(dish, meals));
+    grid.append(item);
+  }
+  section.append(top, grid);
+  return section;
+}
+
+// Builds one dish in the grid. "meals" is every time you made it, newest first.
+function createCookbookTile(dish, meals) {
+  const [latestMeal] = meals;
+  const tile = document.createElement("button");
+  tile.type = "button";
+  tile.className = "cookbook-tile";
+  tile.dataset.dish = dish.id; // So "Back" can find it again.
 
   // Uses the newest photo of your version, even if you skipped the photo last time.
   // Your own recipe can use its own photo. No photo at all? Then it gets a drawing.
-  const picture = meals.find((meal) => meal.photo_path) ?? (dish.is_own_recipe ? dish : {});
-  addDishPicture(card, picture, `Photo of your homemade ${dish.dish}`, getDrawing(dish.dish, true));
+  const photo = meals.find((meal) => meal.photoLink)?.photoLink ?? (dish.is_own_recipe ? dish.photoLink : null);
+  const picture = createSpan("", "cookbook-picture");
+  const image = document.createElement("img");
+  image.src = photo ?? getDrawing(dish.dish, true);
+  image.alt = ""; // The words below it say what it is.
+  picture.append(image);
+  const badge = latestMeal ? latestMeal.made_on : "Not cooked yet";
+  if (badge) picture.append(createSpan(badge, "cookbook-date"));
 
-  card.append(name);
-  if (dish.is_own_recipe) addLine(card, "Our recipe", "recipe-ready");
-  else addLine(card, dish.restaurant ? `Inspired by ${dish.restaurant}` : "");
+  const name = document.createElement("strong");
+  name.textContent = dish.dish;
+  tile.append(picture, name);
+  if (dish.is_own_recipe) tile.append(createSpan("Our recipe", "our-recipe"));
+  if (latestMeal) tile.append(createScores(latestMeal));
 
-  const lastMade = meals[0]?.made_on;
-  let timesMade = `Made ${meals.length} times`;
-  if (meals.length === 0) timesMade = "Not cooked yet";
-  if (meals.length === 1) timesMade = "Made once";
-  addLine(card, lastMade ? `${timesMade} · last on ${lastMade}` : timesMade);
-
-  const openButton = document.createElement("button");
-  openButton.type = "button";
-  openButton.dataset.dish = dish.id; // So "Back" can find it again.
-  openButton.className = "secondary";
-  openButton.textContent = hasRecipe(dish) || dish.is_own_recipe ? "Open the recipe" : "Open this dish";
-  openButton.setAttribute("aria-label", `${openButton.textContent}: ${dish.dish}`);
-  openButton.addEventListener("click", () => openRecipe(dish));
-  card.append(openButton);
-
-  // You can only make it again once you've made it.
-  if (meals.length > 0) card.append(createMakeAgainButton(dish));
-  return card;
-}
-
-// Builds the "Would make again" button. It's shared, so either of you can turn it on or off.
-function createMakeAgainButton(dish) {
-  const container = document.createElement("div");
-  const button = document.createElement("button");
-  const status = document.createElement("p");
-  let isSaving = false;
-
-  button.type = "button";
-  button.className = "secondary";
-  button.textContent = "Would make again";
-  button.setAttribute("aria-label", `Would make again: ${dish.dish}`);
-  button.setAttribute("aria-pressed", Boolean(dish.make_again)); // Says "on" or "off" to screen readers.
-  status.setAttribute("role", "status");
-
-  button.addEventListener("click", async () => {
-    if (isSaving) return;
-    isSaving = true;
-    status.textContent = "Saving…";
-
-    const isMarked = Boolean(dish.make_again);
-    const table = database.from("make_again");
-
-    // ignoreDuplicates: if your partner marked it a moment ago, that's fine too.
-    const { error } = isMarked
-      ? await table.delete().eq("dish_id", dish.id)
-      : await table.upsert({ dish_id: dish.id }, { onConflict: "dish_id", ignoreDuplicates: true });
-
-    isSaving = false;
-
-    if (error) {
-      status.textContent = "That didn't save. Check your connection and try again.";
-      return;
-    }
-
-    dish.make_again = isMarked ? null : { created_at: new Date().toISOString() };
-    button.setAttribute("aria-pressed", !isMarked);
-    status.textContent = isMarked ? "Unmarked." : "Marked to make again.";
-
-    // With the filter on, an unmarked dish leaves the list, so keep keyboard users in place.
-    if (isMarked && makeAgainFilter.checked) {
-      const hadFocus = document.activeElement === button;
-      showCookbook();
-      if (hadFocus) makeAgainFilter.focus();
-    }
+  tile.addEventListener("click", () => {
+    // There's nothing to compare your own recipe with, so open the recipe itself.
+    if (dish.is_own_recipe) openRecipe(dish);
+    else openCompare(dish, latestMeal);
   });
-
-  container.append(button, status);
-  return container;
+  return tile;
 }
 
-makeAgainFilter.addEventListener("change", showCookbook);
+showEverythingButton.addEventListener("click", () => {
+  onlyMakeAgain = false;
+  showCookbook();
+});
+
+showMakeAgainButton.addEventListener("click", () => {
+  onlyMakeAgain = true;
+  showCookbook();
+});
 
 // ---------- Photos ----------
 
