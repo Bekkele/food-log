@@ -28,44 +28,35 @@
   <main>
     <!-- Shown until you're signed in -->
     <div id="welcome" hidden>
-      <!-- A map with a week of dishes. Decorative, so screen readers skip it. -->
-      <div class="welcome-map" aria-hidden="true">
-        <div class="welcome-dishes">
-          <img src="images/curry.svg" alt="">
-          <img class="made-at-home" src="images/eggs.svg" alt="">
-          <img src="images/burger.svg" alt="">
-        </div>
-        <div class="welcome-week">
-          <div>
-            <img src="images/tacos.svg" alt="">
-            Mon
-          </div>
-          <div>
-            <img src="images/pasta.svg" alt="">
-            Tue
-          </div>
-          <div>
-            <img src="images/pizza.svg" alt="">
-            Wed
-          </div>
-          <div>
-            <img src="images/noodles.svg" alt="">
-            Thu
-          </div>
-          <div>
-            <img src="images/curry-at-home.svg" alt="">
-            Fri
-          </div>
-        </div>
+      <!-- Only shown on wide screens, where there's room beside the form -->
+      <div class="welcome-words">
+        <p class="welcome-line">Good food. Better memories.</p>
+        <p>Every meal you share, day by day.</p>
       </div>
-      <h2>Every meal you share, day by day</h2>
+
+      <!-- Dishes on a map, and a month of them on a calendar.
+           Decorative, so screen readers skip it. -->
+      <div class="welcome-dishes" aria-hidden="true">
+        <img src="images/curry.svg" alt="">
+        <img class="made-at-home" src="images/eggs.svg" alt="">
+        <img src="images/burger.svg" alt="">
+      </div>
+      <div class="welcome-calendar" aria-hidden="true">
+        <b>Su</b><b>Mo</b><b>Tu</b><b>We</b><b>Th</b><b>Fr</b><b>Sa</b>
+          <span>1</span><span>2</span><img src="images/tacos.svg" alt=""><span>4</span><img src="images/curry-at-home.svg" alt=""><span>6</span><span>7</span>
+          <span>8</span><img src="images/pizza.svg" alt=""><span>10</span><span>11</span><span>12</span><img src="images/noodles.svg" alt=""><span>14</span>
+          <span>15</span><img src="images/pancakes.svg" alt=""><span>17</span><span>18</span><span>19</span><img src="images/pasta.svg" alt=""><span>21</span>
+          <img src="images/burger.svg" alt=""><span>23</span><span>24</span><span>25</span><img src="images/eggs.svg" alt=""><span>27</span><span>28</span>
+      </div>
     </div>
 
     <!-- Shown when you're signed out -->
     <section id="sign-in-section" aria-labelledby="sign-in-heading" hidden>
-      <h2 id="sign-in-heading">Sign in</h2>
+      <h2 id="sign-in-heading">Welcome back.</h2>
 
       <form id="sign-in-form">
+        <p>Sign in to see what you two have been eating.</p>
+
         <label for="email">Email</label>
         <input id="email" name="email" type="email" autocomplete="username" required>
 
@@ -89,6 +80,8 @@
       <h2 id="sign-up-heading" tabindex="-1">Create your account</h2>
 
       <form id="sign-up-form">
+        <p>One food log to share, with a rating from each of you.</p>
+
         <label for="new-email">Email</label>
         <input id="new-email" name="email" type="email" autocomplete="username" required>
 

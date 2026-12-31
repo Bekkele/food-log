@@ -277,8 +277,7 @@ legend {
   color: var(--quiet);
 }
 
-/* Small labels, like the days on the welcome map. Not for instructions or forms. */
-.welcome-week div,
+/* Small labels, like the dates on dish pictures. Not for instructions or forms. */
 .dish-row-date,
 .cookbook-date,
 .our-recipe {
@@ -329,7 +328,7 @@ button.text-button {
   color: var(--accent);
 }
 
-/* Signed out: a map with a week of dishes, edge to edge on phones */
+/* Signed out: a map with a calendar of dishes, edge to edge on phones */
 .signed-out header {
   position: absolute;
   top: 0;
@@ -344,14 +343,14 @@ button.text-button {
   background: var(--surface);
 }
 
-.welcome-map {
-  display: grid;
-  align-content: space-between;
-  gap: 1rem;
-  height: 17rem;
-  margin: calc(var(--space) * -1) -1.25rem 1.25rem;
-  padding: 4.5rem 1.25rem 1.125rem;
+#welcome {
+  margin: calc(var(--space) * -1) -1.25rem 1.5rem;
+  padding: 4.25rem 1.25rem 1.25rem;
   background: url("images/map.svg") center / cover;
+}
+
+.welcome-words {
+  display: none;
 }
 
 .welcome-dishes {
@@ -373,25 +372,28 @@ button.text-button {
   border-radius: 1.125rem;
 }
 
-.welcome-week {
+.welcome-calendar {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0.5rem;
+  grid-template-columns: repeat(7, 1fr);
+  place-items: center;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  padding: 0.625rem;
+  border-radius: var(--card-radius);
+  background: var(--surface);
+  box-shadow: 0 4px 12px rgb(30 40 60 / 0.25);
+  color: var(--quiet);
+  font-size: 0.875rem;
 }
 
-.welcome-week div {
-  overflow: hidden;
-  border-radius: var(--radius);
-  background: var(--accent);
-  color: var(--surface);
-  line-height: 1.75;
-  text-align: center;
+.welcome-calendar b {
+  font-size: 0.75rem;
 }
 
-.welcome-week img {
-  display: block;
+.welcome-calendar img {
   width: 100%;
-  height: 3.5rem;
+  height: 2.5rem;
+  border-radius: 0.625rem;
   object-fit: cover;
 }
 
@@ -399,22 +401,101 @@ button.text-button {
   margin-top: 0;
 }
 
-/* The big welcome heading: 38px on phones, growing to 51px on desktop */
-#welcome h2 {
+/* The big headings: 38px on phones, growing to 51px on desktop */
+.welcome-line,
+.signed-out main > section h2 {
+  margin: 0 0 0.5rem;
+  font-family: var(--display-font);
   font-size: clamp(2.375rem, 1.95rem + 1.8vw, 3.1875rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: 1.05;
   text-wrap: balance; /* Evens out the lines, so no word is left on its own */
 }
 
-.signed-out main > section h2 {
+.signed-out form p {
   margin: 0;
-  font-family: var(--font);
-  font-size: 1.25rem;
-  font-weight: 800;
+}
+
+.signed-out form .hint {
+  margin-top: 0.25rem;
 }
 
 .signed-out form label {
   margin-top: 0.75rem;
+}
+
+/* On phones, two weeks are enough. The rest of the month needs more room. */
+@media (max-width: 47.99rem) {
+  .welcome-calendar > :nth-child(n + 22) {
+    display: none;
+  }
+}
+
+/* On wide screens, the map fills one side and the form sits on the other. */
+@media (min-width: 48rem) {
+  .signed-out header {
+    max-width: none;
+    padding: 1.5rem;
+  }
+
+  .signed-out main {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+    max-width: none;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  .signed-out main > section {
+    width: 100%;
+    max-width: 30rem;
+    margin: 0 auto;
+    padding: 2rem;
+  }
+
+  #welcome {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    align-self: stretch;
+    margin: 0;
+    padding: 6rem 1.5rem 1.5rem;
+  }
+
+  #welcome > * {
+    width: 100%;
+    max-width: 30rem;
+  }
+
+  .welcome-words {
+    display: block;
+    padding: 1.25rem 1.5rem;
+    border-radius: var(--card-radius);
+    background: var(--surface);
+  }
+
+  .welcome-words p {
+    margin-bottom: 0;
+  }
+
+  .welcome-words .welcome-line {
+    margin: 0 0 0.5rem;
+  }
+
+  .welcome-dishes {
+    margin: 1.25rem 0 0.5rem;
+  }
+
+  .welcome-dishes img {
+    width: 5.5rem;
+    height: 5.5rem;
+  }
+
+  .welcome-calendar img {
+    height: 3rem;
+  }
 }
 
 /* Long email addresses wrap instead of running off the screen. */
@@ -427,18 +508,6 @@ button.text-button {
   flex-wrap: wrap;
   justify-content: space-between;
   column-gap: 1rem;
-}
-
-@media (min-width: 48rem) {
-  .signed-out header {
-    top: 1rem;
-    padding-left: 2.25rem;
-  }
-
-  .welcome-map {
-    margin: 0 0 1.25rem;
-    border-radius: var(--card-radius);
-  }
 }
 
 /* The round-cornered button that opens your account */
