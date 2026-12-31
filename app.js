@@ -26,6 +26,7 @@ const isPasswordReset = linkDetails.get("type") === "recovery";
 const database = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const welcome = document.querySelector("#welcome");
+const pageHeader = document.querySelector("header");
 const signInSection = document.querySelector("#sign-in-section");
 const signInForm = document.querySelector("#sign-in-form");
 const signInMessage = document.querySelector("#sign-in-message");
@@ -56,10 +57,8 @@ const form = document.querySelector("#dish-form");
 const message = document.querySelector("#message");
 const loader = document.querySelector("#loader");
 const listMessage = document.querySelector("#list-message");
-const emptyMessage = document.querySelector("#empty-message");
 const homeEmpty = document.querySelector("#home-empty");
 const homeList = document.querySelector("#home-list");
-const dishList = document.querySelector("#dish-list");
 
 const screens = document.querySelector("#screens");
 const showJournalButton = document.querySelector("#show-journal");
@@ -94,6 +93,9 @@ const leaveButton = document.querySelector("#leave-household");
 const stayButton = document.querySelector("#stay");
 const leaveMessage = document.querySelector("#leave-message");
 const logScreen = document.querySelector("#log-screen");
+const dishScreen = document.querySelector("#dish-screen");
+const dishBackButton = document.querySelector("#dish-back");
+const dishCard = document.querySelector("#dish-card");
 const toMakeScreen = document.querySelector("#to-make-screen");
 const cookbookScreen = document.querySelector("#cookbook-screen");
 const cookbookMessage = document.querySelector("#cookbook-message");
@@ -102,9 +104,17 @@ const makeAgainFilter = document.querySelector("#make-again-filter");
 const showAccountButton = document.querySelector("#show-account");
 const accountScreen = document.querySelector("#account-screen");
 const accountEmail = document.querySelector("#account-email");
+const profileForm = document.querySelector("#profile-form");
+const profilePicture = document.querySelector("#profile-picture");
+const profileMessage = document.querySelector("#profile-message");
+const sharingWith = document.querySelector("#sharing-with");
 
 // Who is signed in. We use it to tell your ratings from your partner's.
 let currentUserId = null;
+
+// Your name and picture, and your partner's. They stay empty until someone adds them.
+let me = {};
+let partner = {};
 
 // Your household's dishes, kept here so the Journal and Cookbook can use them too.
 let allDishes = [];
@@ -122,7 +132,7 @@ function showOnly(part) {
 // Clears the dishes and messages from the page, for when you sign out or
 // leave a household.
 function clearFoodLog() {
-  dishList.replaceChildren();
+  dishCard.replaceChildren();
   homeList.replaceChildren();
   message.textContent = "";
   allDishes = [];
@@ -136,6 +146,7 @@ function clearFoodLog() {
   makeAgainFilter.checked = false;
   listMessage.textContent = "";
   hidePartnerSection();
+  hideProfile();
   screens.hidden = true;
   showScreen(null);
 }
@@ -435,6 +446,110 @@ newPasswordForm.addEventListener("submit", async (event) => {
   }
 });
 
+// ---------- Names and pictures ----------
+
+// Gets both names and pictures. If that doesn't work, we keep the ones we have.
+async function loadPeople() {
+  // Supabase only sends back people from your own household.
+  const { data: profiles, error } = await database
+    .from("profiles")
+    .select("user_id, name, photo_path");
+  if (error) return;
+
+  const photoLinks = await getPhotoLinks(profiles, "profile-photos");
+  for (const profile of profiles) profile.photoLink = photoLinks.get(profile.photo_path);
+
+  me = profiles.find((profile) => profile.user_id === currentUserId) ?? {};
+  partner = profiles.find((profile) => profile.user_id !== currentUserId) ?? {};
+
+  sharingWith.textContent = partner.name ?? "your partner";
+  profileForm.elements.name.value = me.name ?? "";
+  profilePicture.replaceChildren(createPicture(me));
+  profileForm.querySelector("button").disabled = false;
+}
+
+function hideProfile() {
+  me = {};
+  partner = {};
+  profileForm.reset();
+  profileForm.querySelector("button").disabled = true; // Until we know your current name.
+  profilePicture.replaceChildren();
+  profileMessage.textContent = "";
+}
+
+// Makes a round picture of "me" or "partner". No picture yet? It shows their initial.
+function createPicture(person) {
+  const picture = document.createElement(person.photoLink ? "img" : "span");
+  picture.className = person === me ? "picture mine" : "picture";
+
+  if (person.photoLink) {
+    picture.src = person.photoLink;
+    picture.alt = ""; // Their name is always beside it.
+  } else {
+    // Spreading the name keeps a first letter like an emoji in one piece.
+    const [initial] = [...(person.name ?? (person === me ? "You" : "Partner"))];
+    picture.textContent = initial.toUpperCase();
+    picture.setAttribute("aria-hidden", "true");
+  }
+  return picture;
+}
+
+profileForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = profileForm.querySelector("button");
+  button.disabled = true;
+  profileMessage.textContent = "Saving…";
+
+  const changes = { name: getText(profileForm.elements.name) };
+  const photo = profileForm.elements.photo.files[0];
+  const oldPath = me.photo_path;
+
+  try {
+    // Without a new picture, the old one stays.
+    if (photo) changes.photo_path = await uploadProfilePhoto(photo);
+  } catch (error) {
+    profileMessage.textContent = error.message;
+    button.disabled = false;
+    return;
+  }
+
+  // "Upsert" adds your profile, or updates it if you already have one.
+  const { error } = await database.from("profiles").upsert(changes, { onConflict: "user_id" });
+  button.disabled = false;
+
+  if (error) {
+    profileMessage.textContent = "That didn't save. Check your connection and try again.";
+    return;
+  }
+
+  // Nobody can see the old picture now, so delete it.
+  if (photo && oldPath) await database.storage.from("profile-photos").remove([oldPath]);
+
+  profileForm.elements.photo.value = "";
+  profileMessage.textContent = "Saved. Looking good!";
+  await showDishes(); // Your name and picture show on every dish, so draw them again.
+});
+
+const PROFILE_PHOTO_SIDE = 400; // In pixels. These show small, so they can be small.
+
+// Uploads the picture to your own private folder and gives back its path.
+async function uploadProfilePhoto(file) {
+  let smallPhoto;
+  try {
+    smallPhoto = await shrinkPhoto(file, PROFILE_PHOTO_SIDE);
+  } catch {
+    throw new Error("We couldn't open that picture. Try a JPEG or PNG.");
+  }
+
+  const path = `${currentUserId}/${crypto.randomUUID()}.jpg`;
+  const { error } = await database.storage
+    .from("profile-photos")
+    .upload(path, smallPhoto, { contentType: "image/jpeg" });
+
+  if (error) throw new Error("Your picture didn't upload. Check your connection and try again.");
+  return path;
+}
+
 // ---------- Sharing with a partner ----------
 
 function hidePartnerSection() {
@@ -645,11 +760,11 @@ function addLine(item, text, className = "") {
 
 // Photos are private, so we ask Supabase for links that stop working after an hour.
 // Gives back a Map, so we can look up a photo's link by its path.
-async function getPhotoLinks(items) {
+async function getPhotoLinks(items, folder = "dish-photos") {
   const paths = items.map((item) => item.photo_path).filter(Boolean);
   if (paths.length === 0) return new Map();
 
-  const { data } = await database.storage.from("dish-photos").createSignedUrls(paths, 3600);
+  const { data } = await database.storage.from(folder).createSignedUrls(paths, 3600);
   return new Map((data ?? []).map((photo) => [photo.path, photo.signedUrl]));
 }
 
@@ -675,8 +790,7 @@ const HOME_MEAL_COLUMNS =
 
 async function showDishes() {
   // Only show the loader when there are no dishes on the page yet.
-  if (dishList.children.length === 0) {
-    emptyMessage.hidden = true;
+  if (allDishes.length === 0) {
     loader.hidden = false;
     listMessage.textContent = "Loading your dishes…";
   }
@@ -684,11 +798,14 @@ async function showDishes() {
   // Supabase only sends back dishes from your own household.
   // Each dish arrives with its ratings (0, 1 or 2 of them) attached.
   // Newest meal first. For the same day, the latest one logged is on top.
-  const { data: dishes, error } = await database
+  const loadingDishes = database
     .from("dishes")
     .select(`id, dish, restaurant, location, price_cad, tip_cad, servings, eaten_on, notes, photo_path, recipe_url, ingredients, ratings(user_id, score, comment), saved_dishes(created_at), make_again(created_at), home_meals(${HOME_MEAL_COLUMNS})`)
     .order("eaten_on", { ascending: false, nullsFirst: false }) // No date? Goes last.
     .order("created_at", { ascending: false });
+
+  // Get everyone's names and pictures at the same time, so they're ready for the ratings.
+  const [{ data: dishes, error }] = await Promise.all([loadingDishes, loadPeople()]);
 
   // Get links for the restaurant photos and the homemade ones together.
   const photoLinks = error
@@ -703,8 +820,6 @@ async function showDishes() {
   }
 
   listMessage.textContent = "";
-  emptyMessage.hidden = dishes.length > 0;
-  dishList.replaceChildren();
   for (const dish of dishes) {
     dish.photoLink = photoLinks.get(dish.photo_path);
     for (const meal of dish.home_meals) meal.photoLink = photoLinks.get(meal.photo_path);
@@ -720,28 +835,80 @@ async function showDishes() {
   }
   showJournal();
   showHomeList(dishes);
-
-  for (const dish of dishes) {
-    const item = document.createElement("li");
-    item.id = `dish-${dish.id}`; // Lets the "Make it at home" list link to this card.
-    const name = document.createElement("h3");
-    name.textContent = dish.dish;
-
-    addPhoto(item, dish.photo_path, dish.photoLink, `Photo of ${dish.dish}`);
-    item.append(name);
-    addLine(item, [dish.restaurant, dish.location].filter(Boolean).join(", "));
-    addLine(item, describeDetails(dish));
-    addLine(item, dish.notes, "notes");
-
-    const homeChoice = createHomeChoice(dish, () => showHomeList(dishes));
-    const rating = createRating(dish, dish.dish, "ratings", "dish_id", () => {
-      homeChoice.update(); // Check again whether to suggest making it at home.
-      dish.updateComparison?.(); // Only dishes on the home list have a comparison.
-    });
-    item.append(rating, homeChoice.element, createEditDish(dish));
-    dishList.append(item);
-  }
 }
+
+// ---------- The dish screen ----------
+
+// Where you were before you opened a dish, so "Back" can take you there.
+let placeBefore = null;
+
+// Opens a dish on its own screen. "itemId" is the dish or homemade meal you tapped in the Journal.
+function openDish(dish, itemId) {
+  placeBefore = {
+    screen: currentScreen,
+    scroll: window.scrollY,
+    button: document.activeElement,
+    itemId,
+  };
+  // Adds a step to the browser's history, so the phone's back button closes the dish
+  // instead of leaving Food Log.
+  history.pushState(null, "");
+
+  showDish(dish);
+  showScreen("dish");
+  dishCard.querySelector("h2").focus({ preventScroll: true });
+}
+
+// Puts a dish on the screen. Each dish keeps the same card, so a comment you're
+// halfway through typing isn't lost when you leave and come back.
+function showDish(dish) {
+  dish.card ??= createDishCard(dish);
+  dishCard.replaceChildren(dish.card);
+}
+
+// Builds everything on a dish's screen.
+function createDishCard(dish) {
+  const card = document.createElement("div");
+  const name = document.createElement("h2");
+  name.id = "dish-heading";
+  name.tabIndex = -1; // Lets us move the keyboard's place to the heading.
+  name.textContent = dish.dish;
+
+  addPhoto(card, dish.photo_path, dish.photoLink, `Photo of ${dish.dish}`);
+  card.append(name);
+  addLine(card, [dish.restaurant, dish.location].filter(Boolean).join(", "), "dish-facts");
+  addLine(card, describeDetails(dish), "dish-facts");
+  addLine(card, dish.notes, "notes");
+
+  const homeChoice = createHomeChoice(dish, () => showHomeList(allDishes));
+  const rating = createRating(dish, dish.dish, "ratings", "dish_id", () => {
+    homeChoice.update(); // Check again whether you both loved it.
+    dish.updateComparison?.(); // Only dishes on the home list have a comparison.
+  });
+  card.append(rating, homeChoice.element, createEditDish(dish));
+  return card;
+}
+
+// Goes back to where you opened the dish from, at the same spot on the page.
+function closeDish() {
+  const { screen, scroll, button, itemId } = placeBefore;
+  showScreen(screen);
+
+  if (screen === "journal") {
+    showJournal(itemId); // Redrawn, so it includes a rating you've just added.
+    dayDetails.querySelector("button")?.focus({ preventScroll: true });
+  } else {
+    button.focus({ preventScroll: true });
+  }
+  window.scrollTo(0, scroll);
+}
+
+dishBackButton.addEventListener("click", () => history.back());
+
+// Runs for our back button, the phone's back button and swiping back.
+window.addEventListener("popstate", () => {
+  if (!dishScreen.hidden) closeDish();
+});
 
 // ---------- Editing a dish ----------
 
@@ -867,10 +1034,13 @@ function createEditDish(dish) {
     // A new date can move the dish, and its name shows in other places, so load everything again.
     await showDishes();
 
-    // The card was just rebuilt, so find the new one and bring people back to it.
-    const card = document.querySelector(`#dish-${dish.id}`);
-    card.querySelector(".edit-status").textContent = "Changes saved.";
-    card.querySelector(".edit-dish summary").focus();
+    // Signed out or moved to another screen while it saved? Then stay there.
+    if (dishScreen.hidden) return;
+
+    // Loading makes a new copy of the dish, so show that one and bring people back to it.
+    showDish(allDishes.find((each) => each.id === dish.id));
+    dishCard.querySelector(".edit-status").textContent = "Changes saved.";
+    dishCard.querySelector(".edit-dish summary").focus();
   });
 
   container.append(area, status);
@@ -879,18 +1049,55 @@ function createEditDish(dish) {
 
 // ---------- Ratings ----------
 
-function describeRating(rating) {
-  if (!rating) return "not rated yet";
-  if (!rating.comment) return `${rating.score} out of 5`;
-  return `${rating.score} out of 5. “${rating.comment}”`;
-}
-
 function getMyRating(item) {
   return item.ratings.find((rating) => rating.user_id === currentUserId);
 }
 
 function getPartnerRating(item) {
   return item.ratings.find((rating) => rating.user_id !== currentUserId);
+}
+
+// Adds your picture, your partner's, or both above a number on the 1 to 5 scale.
+function addRatingNames(element, item, score) {
+  const isMine = score === getMyRating(item)?.score;
+  const isPartners = score === getPartnerRating(item)?.score;
+  if (!isMine && !isPartners) return;
+
+  const pictures = document.createElement("div");
+  pictures.className = "scale-pictures";
+  if (isMine) pictures.append(createPicture(me));
+  if (isPartners) pictures.append(createPicture(partner));
+  element.append(pictures);
+
+  const name = isMine ? "You" : partner.name ?? "Partner";
+  addLine(element, isMine && isPartners ? "Both" : name, "scale-name");
+}
+
+// Adds both comments, and says if someone still has to rate it.
+function addRatingNotes(element, item) {
+  const myRating = getMyRating(item);
+  const partnerRating = getPartnerRating(item);
+
+  addComment(element, me, "You", myRating?.comment);
+  addComment(element, partner, partner.name ?? "Your partner", partnerRating?.comment);
+  if (!myRating) {
+    addLine(element, partnerRating ? "Your turn to rate this one" : "Not rated yet", "still-to-rate");
+  } else if (!partnerRating) {
+    addLine(element, `Waiting on ${partner.name ?? "your partner"}`, "still-to-rate waiting-on-partner");
+  }
+}
+
+// Adds a comment with the picture and name of the person who wrote it.
+function addComment(element, person, name, comment) {
+  if (!comment) return;
+  const row = document.createElement("div");
+  const text = document.createElement("p");
+  const author = document.createElement("strong");
+  row.className = "comment";
+  author.textContent = name;
+  text.append(author, ` “${comment}”`);
+  row.append(createPicture(person), text);
+  element.append(row);
 }
 
 // Builds the rating part of a card: five buttons, both ratings, and your comment.
@@ -904,19 +1111,19 @@ function createRating(item, name, table, idColumn, onRatingChange) {
   const container = document.createElement("div");
   const label = document.createElement("p");
   const buttons = document.createElement("div");
-  const mine = document.createElement("p");
-  const partners = document.createElement("p");
+  const notes = document.createElement("div");
   const status = document.createElement("p");
 
   label.className = "rating-label";
-  label.textContent = "Your rating, from 1 (not for me) to 5 (loved it)";
+  label.textContent = "Tap your rating, from 1 (not for me) to 5 (loved it)";
 
-  // Tells screen readers that these buttons belong together, and to what.
+  // Tells screen readers that these buttons belong together, to what, and your partner's rating.
   buttons.className = "rating-buttons";
   buttons.setAttribute("role", "group");
-  buttons.setAttribute("aria-label", `Your rating for ${name}`);
-
-  partners.textContent = `Your partner: ${describeRating(partnerRating)}`;
+  buttons.setAttribute(
+    "aria-label",
+    `Your rating for ${name}. ${partner.name ?? "Your partner"}: ${partnerRating?.score ?? "not rated yet"}.`
+  );
 
   // Screen readers announce this line when it changes.
   status.setAttribute("role", "status");
@@ -944,11 +1151,15 @@ function createRating(item, name, table, idColumn, onRatingChange) {
   commentArea.append(commentToggle, commentForm);
 
   function showRating() {
-    for (const button of buttons.children) {
-      const isChosen = myRating !== undefined && Number(button.textContent) === myRating.score;
-      button.setAttribute("aria-pressed", isChosen);
-    }
-    mine.textContent = `You: ${describeRating(myRating)}`;
+    [...buttons.children].forEach((step, index) => {
+      const score = index + 1;
+      const [names, button] = step.children;
+      names.replaceChildren();
+      addRatingNames(names, item, score);
+      button.setAttribute("aria-pressed", score === myRating?.score);
+    });
+    notes.replaceChildren();
+    addRatingNotes(notes, item);
 
     // A comment goes with a rating, so you rate it first.
     commentArea.hidden = !myRating;
@@ -1010,16 +1221,20 @@ function createRating(item, name, table, idColumn, onRatingChange) {
   });
 
   for (let score = 1; score <= 5; score++) {
+    const step = document.createElement("div");
+    const names = document.createElement("div");
     const button = document.createElement("button");
+    names.setAttribute("aria-hidden", "true"); // Screen readers hear this from the group's label.
     button.type = "button";
     button.textContent = score;
     button.setAttribute("aria-label", `${score} out of 5`);
     button.addEventListener("click", () => saveRating(score));
-    buttons.append(button);
+    step.append(names, button);
+    buttons.append(step);
   }
 
   showRating();
-  container.append(label, buttons, mine, partners, commentArea, status);
+  container.append(label, buttons, notes, commentArea, status);
   return container;
 }
 
@@ -1060,13 +1275,14 @@ function tidyIngredients(text) {
 function createHomeCard(dish) {
   const card = document.createElement("li");
 
-  // The name opens the full card, which is under "Your dishes" on the Log screen.
+  // The name opens the dish's own screen.
   const heading = document.createElement("h3");
-  const dishLink = document.createElement("a");
-  dishLink.href = `#dish-${dish.id}`;
-  dishLink.addEventListener("click", () => showScreen("log"));
-  dishLink.textContent = dish.restaurant ? `${dish.dish} from ${dish.restaurant}` : dish.dish;
-  heading.append(dishLink);
+  const dishButton = document.createElement("button");
+  dishButton.type = "button";
+  dishButton.className = "dish-link";
+  dishButton.addEventListener("click", () => openDish(dish));
+  dishButton.textContent = dish.restaurant ? `${dish.dish} from ${dish.restaurant}` : dish.dish;
+  heading.append(dishButton);
 
   const recipeLine = document.createElement("p");
   const recipeLink = document.createElement("a");
@@ -1243,7 +1459,7 @@ function createComparisonSide(title, item, photoDescription) {
   const myScore = getMyRating(item)?.score;
   const partnerScore = getPartnerRating(item)?.score;
   addLine(side, `You: ${myScore ? `${myScore} out of 5` : "not rated yet"}`);
-  addLine(side, `Your partner: ${partnerScore ? `${partnerScore} out of 5` : "not rated yet"}`);
+  addLine(side, `${partner.name ?? "Your partner"}: ${partnerScore ? `${partnerScore} out of 5` : "not rated yet"}`);
   return side;
 }
 
@@ -1543,27 +1759,40 @@ function createHomeMeals(dish, onChange) {
   return container;
 }
 
-// Builds the button that adds a dish to the list or takes it off,
-// plus the suggestion that appears when you both loved it.
+// Builds the button that adds a dish to the list or takes it off, plus a line
+// that celebrates when you both loved it.
 function createHomeChoice(dish, onListChange) {
   const element = document.createElement("div");
   const suggestion = document.createElement("p");
+  const loved = document.createElement("strong");
+  const nextStep = document.createElement("span");
+  const openButton = document.createElement("button");
   const button = document.createElement("button");
   const status = document.createElement("p");
   let isSaving = false;
 
-  suggestion.className = "suggestion";
+  element.className = "home-choice";
+  suggestion.append(loved, nextStep);
   suggestion.setAttribute("role", "status"); // Announced when it appears.
   status.setAttribute("role", "status");
   button.type = "button";
-  button.className = "secondary";
+  openButton.type = "button";
+  openButton.textContent = "See it in To make";
+  openButton.addEventListener("click", () => openHomeCard(dish));
 
   function update() {
     const isSaved = Boolean(dish.saved_dishes);
-    suggestion.textContent =
-      !isSaved && bothLovedIt(dish) ? "You both loved this one. Want to make it at home?" : "";
-    button.textContent = isSaved ? "Take off the home list" : "Make it at home";
-    // Adds the dish name for screen readers, since every card has this button.
+    const isLoved = bothLovedIt(dish);
+    loved.textContent = isLoved ? "You both loved it. " : "";
+    if (isSaved) nextStep.textContent = "It's on your To make list.";
+    else nextStep.textContent = isLoved ? "Want to make it yourselves?" : "";
+
+    element.classList.toggle("highlight", isLoved || isSaved);
+    openButton.hidden = !isSaved;
+    // The solid green button is for the next step we suggest.
+    button.className = isLoved && !isSaved ? "" : "secondary";
+    button.textContent = isSaved ? "Take it off the list" : "Make it at home";
+    // Adds the dish name for screen readers.
     button.setAttribute("aria-label", `${button.textContent}: ${dish.dish}`);
   }
 
@@ -1588,17 +1817,19 @@ function createHomeChoice(dish, onListChange) {
     }
 
     dish.saved_dishes = isSaved ? null : { created_at: new Date().toISOString() };
-    status.textContent = isSaved ? "Taken off your list." : "Added to your make it at home list.";
+    status.textContent = isSaved ? "Taken off your list." : "Added to your To make list.";
     update();
     onListChange();
   });
 
   update();
-  element.append(suggestion, button, status);
+  element.append(suggestion, openButton, button, status);
   return { element, update };
 }
 
 // ---------- Screens ----------
+
+let currentScreen = null; // The name of the screen you're on.
 
 // Shows one screen and hides the others.
 // "name" is one of the names below, or null to hide them all.
@@ -1606,6 +1837,7 @@ function showScreen(name) {
   const allScreens = [
     { name: "journal", screen: journalScreen, button: showJournalButton },
     { name: "log", screen: logScreen, button: showLogButton },
+    { name: "dish", screen: dishScreen }, // It has no tab. You open it from a dish.
     { name: "to-make", screen: toMakeScreen, button: showToMakeButton },
     { name: "cookbook", screen: cookbookScreen, button: showCookbookButton },
     { name: "account", screen: accountScreen, button: showAccountButton },
@@ -1615,8 +1847,11 @@ function showScreen(name) {
     const isOpen = each.name === name;
     each.screen.hidden = !isOpen;
     // Tells screen readers which screen you're on. The styles use it too.
-    each.button.setAttribute("aria-current", isOpen ? "page" : "false");
+    each.button?.setAttribute("aria-current", isOpen ? "page" : "false");
   }
+
+  currentScreen = name;
+  pageHeader.hidden = name === "dish"; // Leaves the top of the screen for the photo.
 
   window.scrollTo(0, 0); // Start each screen at the top.
 }
@@ -1679,7 +1914,8 @@ function formatMonth(month) {
 }
 
 // Draws the month, then opens the latest day you ate something.
-function showJournal() {
+// Coming back from a dish? "itemId" opens the one you were looking at instead.
+function showJournal(itemId) {
   const [year, monthNumber] = journalMonth.split("-").map(Number);
   const blankDays = new Date(year, monthNumber - 1, 1).getDay(); // Sunday is 0.
   const daysInMonth = new Date(year, monthNumber, 0).getDate(); // Day 0 means "the last day of the month before".
@@ -1707,9 +1943,10 @@ function showJournal() {
     calendarDays.append(week);
   }
 
-  const latestDate = entries.map((entry) => entry.date).sort().at(-1);
-  if (latestDate) {
-    showDay(latestDate, entries.filter((entry) => entry.date === latestDate));
+  const opened = entries.find((entry) => entry.item.id === itemId);
+  const date = opened?.date ?? entries.map((entry) => entry.date).sort().at(-1);
+  if (date) {
+    showDay(date, entries.filter((entry) => entry.date === date), opened);
   } else {
     showEmptyMonth();
   }
@@ -1769,7 +2006,7 @@ function createCalendarDay(day, date, entries) {
 }
 
 // Shows a day under the calendar. With more than one dish, it adds a button for each.
-function showDay(date, entries) {
+function showDay(date, entries, opened = entries[0]) {
   for (const button of calendarDays.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", button.dataset.date === date);
   }
@@ -1795,7 +2032,7 @@ function showDay(date, entries) {
       return button;
     })
   );
-  pick(entries[0]);
+  pick(opened);
 }
 
 // Shows one dish: its name, what you saved, both ratings and its photo.
@@ -1823,27 +2060,19 @@ function showEntry(entry) {
 
   dayDetails.append(top, createRatingScale(item));
 
-  const myRating = getMyRating(item);
-  const partnerRating = getPartnerRating(item);
-  if (myRating?.comment) addLine(dayDetails, `You: “${myRating.comment}”`);
-  if (partnerRating?.comment) addLine(dayDetails, `Your partner: “${partnerRating.comment}”`);
-  if (!myRating) {
-    addLine(dayDetails, partnerRating ? "Your turn to rate this one" : "Not rated yet", "still-to-rate");
-  } else if (!partnerRating) {
-    addLine(dayDetails, "Waiting on your partner", "still-to-rate waiting-on-partner");
-  }
+  addRatingNotes(dayDetails, item);
 
   addPhoto(dayDetails, item.photo_path, item.photoLink, `Photo of ${name}`);
 
   const openButton = document.createElement("button");
   openButton.type = "button";
   openButton.className = "secondary";
-  openButton.textContent = myRating ? "Open this dish" : "Rate this dish";
+  openButton.textContent = getMyRating(item) ? "Open this dish" : "Rate this dish";
   openButton.addEventListener("click", () => openEntry(entry));
   dayDetails.append(openButton);
 }
 
-// Draws the numbers 1 to 5, with "You" and "Partner" above the ones you each chose.
+// Draws the numbers 1 to 5, with your pictures above the ones you each chose.
 function createRatingScale(item) {
   const myScore = getMyRating(item)?.score;
   const partnerScore = getPartnerRating(item)?.score;
@@ -1854,13 +2083,12 @@ function createRatingScale(item) {
   scale.setAttribute("role", "img");
   scale.setAttribute(
     "aria-label",
-    `Ratings out of 5. You: ${myScore ?? "not rated yet"}. Your partner: ${partnerScore ?? "not rated yet"}.`
+    `Ratings out of 5. You: ${myScore ?? "not rated yet"}. ${partner.name ?? "Your partner"}: ${partnerScore ?? "not rated yet"}.`
   );
 
   for (let score = 1; score <= 5; score++) {
     const step = document.createElement("div");
-    addLine(step, score === myScore ? "You" : "", "scale-you");
-    addLine(step, score === partnerScore ? "Partner" : "", "scale-partner");
+    addRatingNames(step, item, score);
     const isChosen = score === myScore || score === partnerScore;
     addLine(step, String(score), isChosen ? "scale-number chosen" : "scale-number");
     scale.append(step);
@@ -1868,18 +2096,19 @@ function createRatingScale(item) {
   return scale;
 }
 
-// Goes to the full card. Dishes you're cooking at home are on the To make screen,
-// and everything else is under "Your dishes" on the Log screen.
+// Opens what you tapped. Dishes you're cooking at home are on the To make screen,
+// and everything else has its own screen.
 function openEntry({ item, dish }) {
   const isHomeMeal = item !== dish;
-  const showsAtHome = isHomeMeal && dish.saved_dishes;
-  showScreen(showsAtHome ? "to-make" : "log");
+  if (isHomeMeal && dish.saved_dishes) openHomeCard(dish);
+  else openDish(dish, item.id);
+}
 
-  const card = showsAtHome ? dish.homeCard : document.querySelector(`#dish-${dish.id}`);
-  const heading = card.querySelector("h3");
-  heading.tabIndex = -1; // Lets us move the keyboard's place to the heading.
-  heading.focus({ preventScroll: true });
-  card.scrollIntoView();
+// Goes to a dish on the To make screen.
+function openHomeCard(dish) {
+  showScreen("to-make");
+  dish.homeCard.querySelector("h3 button").focus({ preventScroll: true });
+  dish.homeCard.scrollIntoView();
 }
 
 // Lists what can't go on the calendar yet. It stays hidden when everything has a date.
@@ -2061,9 +2290,9 @@ const LONGEST_SIDE = 1600; // In pixels. Sharp on a phone, but quick to upload.
 
 // Phone photos are huge, so we redraw them smaller before uploading.
 // Redrawing also drops hidden details, like the GPS spot where it was taken.
-async function shrinkPhoto(file) {
+async function shrinkPhoto(file, longestSide = LONGEST_SIDE) {
   const original = await createImageBitmap(file);
-  const scale = Math.min(1, LONGEST_SIDE / Math.max(original.width, original.height));
+  const scale = Math.min(1, longestSide / Math.max(original.width, original.height));
 
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(original.width * scale);
@@ -2165,7 +2394,12 @@ form.addEventListener("submit", async (event) => {
   }
 
   // The database adds your household and your user ID by itself.
-  const { error } = await database.from("dishes").insert(newDish);
+  // ".select().single()" gives back the new dish's ID, so we can open it.
+  const { data: saved, error } = await database
+    .from("dishes")
+    .insert(newDish)
+    .select("id")
+    .single();
 
   button.disabled = false;
 
@@ -2183,6 +2417,16 @@ form.addEventListener("submit", async (event) => {
   lastUpload = { file: null, path: null };
   message.textContent = `Saved! ${newDish.dish} is in your log.`;
   await showDishes();
+
+  // Open the new dish, so you can rate it while you remember it.
+  // Moved to another screen while it saved? Then stay there.
+  const dish = allDishes.find((each) => each.id === saved.id);
+  if (!dish || currentScreen !== "log") return;
+  message.textContent = "";
+  openDish(dish, dish.id);
+  placeBefore.screen = "journal"; // "Back" goes to its day, not to an empty form.
+  placeBefore.scroll = 0;
+  if (dish.eaten_on) journalMonth = dish.eaten_on.slice(0, 7);
 });
 
 // ---------- Start ----------

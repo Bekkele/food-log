@@ -237,13 +237,15 @@
           <!-- Screen readers announce this message when it changes -->
           <p id="message" role="status"></p>
         </section>
-
-        <section aria-labelledby="list-heading">
-          <h2 id="list-heading">Your dishes</h2>
-          <p id="empty-message" hidden>Nothing here yet. Log your first dish above!</p>
-          <ul id="dish-list"></ul>
-        </section>
       </div>
+
+      <!-- One dish. app.js fills it in when you open a dish. -->
+      <section id="dish-screen" aria-labelledby="dish-heading" hidden>
+        <button id="dish-back" type="button" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <div id="dish-card"></div>
+      </section>
 
       <section id="to-make-screen" aria-labelledby="home-heading" hidden>
         <h2 id="home-heading">Make it at home</h2>
@@ -268,9 +270,24 @@
         <h2 id="account-heading">Your account</h2>
         <p>Signed in as <strong id="account-email"></strong></p>
 
+        <form id="profile-form">
+          <!-- app.js puts your picture here, or your initial if you don't have one -->
+          <div id="profile-picture"></div>
+
+          <label for="profile-name">Your name</label>
+          <input id="profile-name" name="name" type="text" maxlength="30" autocomplete="given-name">
+
+          <label for="profile-photo">Your picture</label>
+          <input id="profile-photo" name="photo" type="file" accept="image/*">
+
+          <p class="hint">These show beside your ratings. Only the people in your food log can see them.</p>
+          <button type="submit" disabled>Save</button>
+          <p id="profile-message" role="status"></p>
+        </form>
+
         <!-- Only shown while you share your household with someone -->
         <section id="leave-section" aria-label="Sharing" hidden>
-          <p>You share this food log with your partner. Only the two of you can see it.</p>
+          <p>You share this food log with <span id="sharing-with">your partner</span>. Only the two of you can see it.</p>
           <details id="leave-details">
             <summary>Leave this food log</summary>
             <p>Your shared log stays with your partner: every dish, photo and recipe, including the ones you added. You'll start fresh with your own private log.</p>
