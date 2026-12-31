@@ -1,4 +1,4 @@
-// Food Log: the app's JavaScript.
+// Supper Twice: the app's JavaScript.
 //
 // Never put secret keys in this file: anyone can read it in their browser.
 // The "publishable" key below is made to be public. Your data is protected by
@@ -201,7 +201,7 @@ async function showFoodLog(user) {
 
 const BOT_CHECK_FAILED =
   "We couldn't check that you're not a bot. Refresh the page and try again. " +
-  "If you use an ad blocker, try turning it off for Food Log.";
+  "If you use an ad blocker, try turning it off for Supper Twice.";
 
 // If Cloudflare hasn't answered by then, we stop, so the form never gets stuck.
 const BOT_CHECK_SECONDS = 30;
@@ -323,7 +323,7 @@ function describeSignUpError(error) {
     case "email_address_invalid":
       return "That email address doesn't look right. Check it and try again.";
     case "signup_disabled":
-      return "Food Log isn't open to new accounts yet. Please check back soon.";
+      return "Supper Twice isn't open to new accounts yet. Please check back soon.";
     case "captcha_failed":
       return BOT_CHECK_FAILED;
     case "over_email_send_rate_limit":
@@ -914,7 +914,7 @@ function openScreen(name, itemId) {
     mealId: openedMealId,
   });
   // Adds a step to the browser's history, so the phone's back button goes back one screen
-  // instead of leaving Food Log.
+  // instead of leaving Supper Twice.
   history.pushState({ depth: placesBefore.length }, "");
   showScreen(name);
 }

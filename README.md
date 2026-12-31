@@ -1,4 +1,4 @@
-# Food Log
+# Supper Twice
 
 A shared food log for couples: log a restaurant dish, each rate it, and save the ones you both loved to make at home.
 
