@@ -27,6 +27,20 @@
   display: none !important;
 }
 
+/* Out of sight, but screen readers and keyboards can still use it. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}
+
 /* Keeps whatever you've tabbed to from hiding behind the bottom tabs. */
 html {
   scroll-padding-bottom: 6rem;
@@ -127,6 +141,125 @@ textarea {
   border: 1.5px solid var(--border);
   background: var(--surface);
   color: var(--text);
+}
+
+/* Log a dish: the photo, with its button on top */
+#photo-box {
+  position: relative;
+}
+
+#photo-preview {
+  display: block;
+  width: 100%;
+  height: 8rem;
+  border-radius: var(--card-radius);
+  object-fit: cover;
+}
+
+#photo-box label {
+  position: absolute;
+  right: 0.625rem;
+  bottom: 0.625rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0 1rem;
+  border-radius: 1.5rem;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(20 36 27 / 30%); /* Stands out on pale photos */
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (min-width: 48rem) {
+  #photo-preview {
+    height: 16rem;
+  }
+}
+
+/* Two short boxes side by side */
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+fieldset {
+  min-width: 0;
+  margin: var(--space) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+/* A week of days to tap */
+#recent-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.3125rem;
+  margin-top: 0.5rem;
+}
+
+/* Keeps each hidden radio button beside its label, so the page doesn't jump. */
+.day-choice {
+  position: relative;
+}
+
+.day-choice label {
+  display: grid;
+  place-content: center;
+  min-height: 3.875rem;
+  margin: 0;
+  border-radius: var(--radius);
+  background: var(--soft);
+  font-size: 0.8125rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.day-choice strong {
+  font-size: 1.3125rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.another-day {
+  margin-top: 0.3125rem;
+}
+
+.another-day label {
+  min-height: 3rem;
+  font-size: 1rem;
+}
+
+.day-choice :checked + label {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+/* These inputs are hidden, so their labels show the keyboard outline. */
+.day-choice :focus-visible + label,
+#photo:focus-visible + label {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+#dish-extras {
+  margin-top: 0.25rem;
+}
+
+#dish-form [type="submit"] {
+  margin-top: 0.5rem;
+}
+
+#dish-extras label {
+  margin-top: 0.5rem;
 }
 
 /* A short tip under a field */

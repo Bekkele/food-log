@@ -55,6 +55,14 @@ const foodLog = document.querySelector("#food-log");
 const formHeading = document.querySelector("#form-heading");
 const form = document.querySelector("#dish-form");
 const message = document.querySelector("#message");
+const photoPreview = document.querySelector("#photo-preview");
+const photoLabel = document.querySelector("#photo-label");
+const photoMessage = document.querySelector("#photo-message");
+const removePhotoButton = document.querySelector("#remove-photo");
+const recentDays = document.querySelector("#recent-days");
+const anotherDay = document.querySelector("#another-day");
+const anotherDate = document.querySelector("#another-date");
+const dishExtras = document.querySelector("#dish-extras");
 const loader = document.querySelector("#loader");
 const listMessage = document.querySelector("#list-message");
 const homeEmpty = document.querySelector("#home-empty");
@@ -134,6 +142,7 @@ function showOnly(part) {
 function clearFoodLog() {
   dishCard.replaceChildren();
   homeList.replaceChildren();
+  clearDishForm();
   message.textContent = "";
   allDishes = [];
   calendarDays.replaceChildren();
@@ -160,7 +169,7 @@ async function showFoodLog(user) {
   currentUserId = user.id;
   accountEmail.textContent = user.email;
   showOnly(foodLog);
-  setDateToToday();
+  showRecentDays();
   await Promise.all([showDishes(), showPartnerSection()]);
 }
 
@@ -718,16 +727,13 @@ loader.addEventListener("animationiteration", () => {
 
 // Today's date as YYYY-MM-DD, in the user's own time zone.
 function getToday() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
+  return formatDate(new Date());
 }
 
-// Start the date on today, and don't allow future dates.
-function setDateToToday() {
-  form.elements.date.value = getToday();
-  form.elements.date.max = getToday();
+function formatDate(date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 function formatPrice(price) {
@@ -1861,7 +1867,10 @@ showJournalButton.addEventListener("click", () => {
   showScreen("journal");
 });
 
-showLogButton.addEventListener("click", () => showScreen("log"));
+showLogButton.addEventListener("click", () => {
+  updateRecentDays();
+  showScreen("log");
+});
 
 showToMakeButton.addEventListener("click", () => showScreen("to-make"));
 
@@ -2192,6 +2201,7 @@ nextMonthButton.addEventListener("click", () => {
 });
 
 logFirstDishButton.addEventListener("click", () => {
+  updateRecentDays();
   showScreen("log");
   formHeading.focus();
 });
@@ -2375,6 +2385,125 @@ async function uploadPhoto(file) {
   return path;
 }
 
+// ---------- The "Log a dish" form ----------
+
+// Shows the photo you picked. No photo? Shows the drawing this dish will get instead.
+function showPhotoPreview() {
+  const photo = form.elements.photo.files[0];
+
+  // A photo's temporary link takes up memory until we let it go.
+  if (photoPreview.src.startsWith("blob:")) URL.revokeObjectURL(photoPreview.src);
+
+  photoPreview.src = photo
+    ? URL.createObjectURL(photo)
+    : getDrawing(form.elements.dish.value, false);
+  photoLabel.textContent = photo ? "Change photo" : "Add a photo";
+  removePhotoButton.hidden = !photo;
+}
+
+form.elements.photo.addEventListener("change", () => {
+  photoMessage.textContent = "";
+  showPhotoPreview();
+});
+
+// Runs when the browser can't show the file you picked.
+photoPreview.addEventListener("error", () => {
+  if (!form.elements.photo.files[0]) return;
+  form.elements.photo.value = "";
+  showPhotoPreview();
+  photoMessage.textContent = "We couldn't open that photo. Try a JPEG or PNG.";
+});
+
+removePhotoButton.addEventListener("click", () => {
+  form.elements.photo.value = "";
+  showPhotoPreview();
+  photoMessage.textContent = "Photo removed.";
+  form.elements.photo.focus(); // This button has gone, so keep the keyboard's place.
+});
+
+// The drawing follows the dish's name as you type.
+form.elements.dish.addEventListener("input", () => {
+  if (!form.elements.photo.files[0]) showPhotoPreview();
+});
+
+// Builds a button for each of the last seven days, ending with today.
+// They're radio buttons underneath, so the arrow keys move between them.
+function showRecentDays() {
+  const today = getToday();
+  const days = [];
+
+  for (let daysAgo = 6; daysAgo >= 0; daysAgo--) {
+    const day = new Date();
+    day.setHours(12); // Noon, so a clock change can't push us into another day.
+    day.setDate(day.getDate() - daysAgo);
+    const date = formatDate(day);
+
+    const choice = document.createElement("div");
+    choice.className = "day-choice";
+
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "day";
+    input.id = `day-${date}`;
+    input.className = "visually-hidden";
+    input.value = date;
+    input.checked = date === today;
+
+    const label = document.createElement("label");
+    label.htmlFor = input.id;
+    const number = document.createElement("strong");
+    number.textContent = day.getDate();
+    // Only screen readers get the month. On screen, there's no room for it.
+    const month = document.createElement("span");
+    month.className = "visually-hidden";
+    month.textContent = ` ${day.toLocaleDateString("en-CA", { month: "long" })}`;
+    label.append(`${day.toLocaleDateString("en-CA", { weekday: "short" }).replace(".", "")} `, number, month);
+
+    choice.append(input, label);
+    days.push(choice);
+  }
+
+  recentDays.replaceChildren(...days);
+  recentDays.dataset.today = today;
+  anotherDay.checked = false;
+  anotherDate.hidden = true;
+  form.elements.date.value = "";
+  form.elements.date.max = today; // No future dates.
+}
+
+// Left the app open overnight? Move the days along, unless you've started a dish.
+function updateRecentDays() {
+  const started = form.elements.dish.value || form.elements.photo.files[0];
+  if (recentDays.dataset.today !== getToday() && !started) showRecentDays();
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && currentScreen === "log") updateRecentDays();
+});
+
+// "Another day" opens a date box.
+form.addEventListener("change", (event) => {
+  if (event.target.name === "day") anotherDate.hidden = !anotherDay.checked;
+});
+
+// The day you chose, or null if you picked "Another day" and left it empty.
+function getChosenDay() {
+  return anotherDay.checked ? getText(form.elements.date) : form.elements.day.value;
+}
+
+// If something in the extras needs fixing, open them so you can see it.
+dishExtras.addEventListener("invalid", () => (dishExtras.open = true), true);
+
+// Empties the form, ready for the next dish.
+function clearDishForm() {
+  form.reset();
+  dishExtras.open = false;
+  lastUpload = { file: null, path: null };
+  photoMessage.textContent = "";
+  showPhotoPreview();
+  showRecentDays();
+}
+
 // ---------- Saving a new dish ----------
 
 // Empty boxes are saved as null, which means "not filled in".
@@ -2396,7 +2525,7 @@ form.addEventListener("submit", async (event) => {
     dish: getText(fields.dish),
     restaurant: getText(fields.restaurant),
     location: getText(fields.location),
-    eaten_on: getText(fields.date),
+    eaten_on: getChosenDay(),
     price_cad: getNumber(fields.price),
     tip_cad: getNumber(fields.tip),
     servings: getNumber(fields.servings),
@@ -2404,7 +2533,7 @@ form.addEventListener("submit", async (event) => {
   };
   const photo = fields.photo.files[0];
 
-  const button = form.querySelector("button");
+  const button = form.querySelector("[type=submit]");
   button.disabled = true;
   message.textContent = "Saving…";
 
@@ -2435,9 +2564,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  form.reset();
-  setDateToToday();
-  lastUpload = { file: null, path: null };
+  clearDishForm();
   message.textContent = `Saved! ${newDish.dish} is in your log.`;
   await showDishes();
 
