@@ -204,18 +204,18 @@
       <div id="log-screen" hidden>
         <section aria-labelledby="form-heading">
           <h2 id="form-heading" tabindex="-1">Log a dish</h2>
-          <form id="dish-form">
-            <div id="photo-box">
+          <form id="dish-form" class="meal-form">
+            <div class="photo-box">
               <!-- A drawing until you add a photo. Decorative, so it has no description. -->
-              <img id="photo-preview" src="images/restaurant.svg" alt="">
+              <img class="photo-preview" src="images/restaurant.svg" alt="">
               <input id="photo" class="visually-hidden" name="photo" type="file" accept="image/*">
               <label for="photo">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
-                <span id="photo-label">Add a photo</span>
+                <span class="photo-label">Add a photo</span>
               </label>
             </div>
-            <button id="remove-photo" class="secondary" type="button" hidden>Remove photo</button>
-            <p id="photo-message" role="status"></p>
+            <button class="remove-photo secondary" type="button" hidden>Remove photo</button>
+            <p class="photo-message" role="status"></p>
 
             <!-- The pattern means "at least one character that isn't a space" -->
             <label for="dish">Dish (the only thing we need)</label>
@@ -235,12 +235,12 @@
             <fieldset>
               <legend>Which day?</legend>
               <!-- app.js adds the last seven days here -->
-              <div id="recent-days"></div>
+              <div class="recent-days"></div>
               <div class="day-choice another-day">
                 <input id="another-day" class="visually-hidden" name="day" type="radio" value="another">
                 <label for="another-day">Another day</label>
               </div>
-              <div id="another-date" hidden>
+              <div class="another-date" hidden>
                 <label for="date">Date you ate it</label>
                 <input id="date" name="date" type="date" aria-describedby="date-hint">
                 <p id="date-hint" class="hint">Not sure? Leave it empty and add it later.</p>
@@ -279,14 +279,85 @@
 
       <!-- One dish. app.js fills it in when you open a dish. -->
       <section id="dish-screen" aria-labelledby="dish-heading" hidden>
-        <button id="dish-back" type="button" aria-label="Back">
+        <button class="back-button" type="button" aria-label="Back">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
         </button>
         <div id="dish-card"></div>
       </section>
 
+      <!-- A dish's recipe, and each time you made it. app.js fills it in. -->
+      <section id="recipe-screen" aria-labelledby="recipe-heading" hidden>
+        <div class="title-bar">
+          <button class="back-button" type="button" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <h2 id="recipe-heading" tabindex="-1"></h2>
+        </div>
+        <div id="recipe-card"></div>
+      </section>
+
+      <section id="made-screen" aria-labelledby="made-heading" hidden>
+        <div class="title-bar">
+          <button class="back-button" type="button" aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <div>
+            <h2 id="made-heading" tabindex="-1">We made it</h2>
+            <p id="made-dish"></p>
+          </div>
+        </div>
+
+        <form id="made-form" class="meal-form">
+          <fieldset>
+            <legend>Which day?</legend>
+            <!-- app.js adds the last seven days here -->
+            <div class="recent-days"></div>
+            <div class="day-choice another-day">
+              <input id="made-another-day" class="visually-hidden" name="day" type="radio" value="another">
+              <label for="made-another-day">Another day</label>
+            </div>
+            <div class="another-date" hidden>
+              <label for="made-date">Date you made it</label>
+              <input id="made-date" name="date" type="date" aria-describedby="made-date-hint">
+              <p id="made-date-hint" class="hint">Not sure? Leave it empty and add it later.</p>
+            </div>
+          </fieldset>
+
+          <div class="photo-box">
+            <!-- A drawing until you add a photo. Decorative, so it has no description. -->
+            <img class="photo-preview" src="images/home.svg" alt="">
+            <input id="made-photo" class="visually-hidden" name="photo" type="file" accept="image/*">
+            <label for="made-photo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              <span class="photo-label">Add a photo</span>
+            </label>
+          </div>
+          <button class="remove-photo secondary" type="button" hidden>Remove photo</button>
+          <p class="photo-message" role="status"></p>
+
+          <div class="field-row">
+            <div>
+              <label for="made-servings">Servings made</label>
+              <input id="made-servings" name="servings" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="made-hint">
+            </div>
+            <div>
+              <label for="made-cost">Total cost (CAD)</label>
+              <input id="made-cost" name="cost" type="number" min="0" max="999999.99" step="0.01" inputmode="decimal" aria-describedby="made-hint">
+            </div>
+          </div>
+          <p id="made-hint" class="hint">Fill in both to see what you saved. A rough grocery cost is fine.</p>
+
+          <label for="made-notes">Notes on your version</label>
+          <textarea id="made-notes" name="notes" rows="3" maxlength="1000"></textarea>
+
+          <button type="submit">Save and compare</button>
+        </form>
+        <p id="made-message" role="status"></p>
+      </section>
+
       <section id="to-make-screen" aria-labelledby="home-heading" hidden>
-        <h2 id="home-heading">Make it at home</h2>
+        <h2 id="home-heading" tabindex="-1">Make it at home</h2>
+        <p id="home-intro">Dishes you want to cook, newest first.</p>
         <p id="home-empty">No dishes saved yet. When you find one you'd love to cook, tap "Make it at home" on it.</p>
         <ul id="home-list"></ul>
       </section>
