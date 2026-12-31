@@ -108,7 +108,7 @@
     <!-- Shown when you're signed in -->
     <div id="food-log" hidden>
       <!-- Decorative, so screen readers skip it. They hear the message below instead. -->
-      <p id="loader" aria-hidden="true" hidden>🍜</p>
+      <img id="loader" src="images/noodles.svg" alt="" hidden>
       <p id="list-message" role="status"></p>
 
       <!-- Switches between the screens. Hidden until your dishes load.
@@ -138,8 +138,12 @@
             <h2 id="month-heading" tabindex="-1"></h2>
             <p id="month-summary"></p>
           </div>
-          <button id="previous-month" type="button" aria-label="Previous month">‹</button>
-          <button id="next-month" type="button" aria-label="Next month">›</button>
+          <button id="previous-month" type="button" aria-label="Previous month">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <button id="next-month" type="button" aria-label="Next month">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+          </button>
         </div>
 
         <!-- app.js fills in the days -->

@@ -21,5 +21,6 @@ Open `index.html` in your browser. There is nothing to install.
 - `index.html`: the page
 - `styles.css`: how it looks
 - `app.js`: how it behaves
+- `images/`: our drawings of dishes, used when there's no photo
 - `supabase/migrations/`: the database tables and privacy rules
 - `CLAUDE.md`: the project brief for Claude Code

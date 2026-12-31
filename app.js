@@ -704,14 +704,14 @@ leaveButton.addEventListener("click", async () => {
 
 // ---------- Loader ----------
 
-const LOADER_DISHES = ["🍜", "🍕", "🌮", "🍣", "🥘", "🥗", "🍔", "🍛"];
+const LOADER_DISHES = ["noodles", "pizza", "tacos", "curry", "eggs", "burger", "pasta", "pancakes"];
 let loaderPosition = 0;
 
 // The browser tells us each time the loader finishes a full turn.
 // That's when we swap in the next dish.
 loader.addEventListener("animationiteration", () => {
   loaderPosition = (loaderPosition + 1) % LOADER_DISHES.length;
-  loader.textContent = LOADER_DISHES[loaderPosition];
+  loader.src = `images/${LOADER_DISHES[loaderPosition]}.svg`;
 });
 
 // ---------- Dishes ----------
@@ -1486,7 +1486,7 @@ function addSaving(element, dish, meal) {
   box.className = "saving";
 
   if (saving.amount > 0) {
-    addLine(box, `🎉 You saved ${formatPrice(saving.amount)}!`, "saving-amount");
+    addLine(box, `You saved ${formatPrice(saving.amount)}!`, "saving-amount");
   } else if (saving.amount === 0) {
     addLine(box, "Yours cost the same as eating out, and you made it yourselves!", "saving-amount");
   } else {
@@ -1872,6 +1872,32 @@ showCookbookButton.addEventListener("click", () => {
   showScreen("cookbook");
 });
 
+// ---------- Drawings ----------
+
+// Which drawing to use when a dish has no photo, going by words in its name.
+// The first match wins. The files are in the images folder.
+const DRAWINGS = [
+  { drawing: "noodles", words: ["ramen", "noodle", "noodles", "pho", "udon", "soba", "laksa"] },
+  { drawing: "tacos", words: ["taco", "tacos"] },
+  { drawing: "pizza", words: ["pizza", "margherita"] },
+  { drawing: "burger", words: ["burger", "burgers", "cheeseburger", "hamburger"] },
+  { drawing: "pancakes", words: ["pancake", "pancakes"] },
+  { drawing: "eggs", words: ["shakshuka"] },
+  { drawing: "curry", words: ["curry", "butter chicken", "tikka", "masala", "korma", "vindaloo"] },
+  { drawing: "pasta", words: ["pasta", "spaghetti", "linguine", "fettuccine", "carbonara", "cacio e pepe"] },
+];
+
+// Picks the drawing for a dish. No match? A plate when you ate out, a pot when you cooked.
+function getDrawing(name, atHome) {
+  // Spaces around each word, so "pho" doesn't match "phone".
+  const words = ` ${name.toLowerCase().replace(/[^\p{L}]+/gu, " ")} `;
+  const match = DRAWINGS.find((option) => option.words.some((word) => words.includes(` ${word} `)));
+
+  let drawing = match?.drawing ?? (atHome ? "home" : "restaurant");
+  if (drawing === "curry" && atHome) drawing = "curry-at-home";
+  return `images/${drawing}.svg`;
+}
+
 // ---------- Journal ----------
 
 let journalMonth = getToday().slice(0, 7); // The month on screen, like "2026-12".
@@ -1881,14 +1907,14 @@ function getEntries() {
   const entries = [];
   for (const dish of allDishes) {
     const place = [dish.restaurant, dish.location].filter(Boolean).join(", ") || "Eaten out";
-    entries.push({ date: dish.eaten_on, name: dish.dish, place, icon: "🍽️", item: dish, dish });
+    entries.push({ date: dish.eaten_on, name: dish.dish, place, atHome: false, item: dish, dish });
 
     for (const meal of dish.home_meals) {
       entries.push({
         date: meal.made_on,
         name: dish.dish,
         place: "Made at home",
-        icon: "🍳",
+        atHome: true,
         item: meal,
         dish,
         saved: getSaving(dish, meal)?.amount ?? 0,
@@ -1978,20 +2004,12 @@ function createCalendarDay(day, date, entries) {
     entries.length === 1 ? `${day}: ${names}` : `${day}, ${entries.length} dishes: ${names}`
   );
 
-  // Use the first dish with a photo. No photos that day? Show a little picture instead.
+  // Use the first dish with a photo. No photos that day? Show a drawing instead.
   const withPhoto = entries.find((entry) => entry.item.photoLink);
-  if (withPhoto) {
-    const photo = document.createElement("img");
-    photo.src = withPhoto.item.photoLink;
-    photo.alt = ""; // The button's label already says what it is.
-    button.append(photo);
-  } else {
-    const icon = document.createElement("span");
-    icon.className = "day-icon";
-    icon.textContent = entries[0].icon;
-    button.append(icon);
-  }
-  button.append(number);
+  const picture = document.createElement("img");
+  picture.src = withPhoto?.item.photoLink ?? getDrawing(entries[0].name, entries[0].atHome);
+  picture.alt = ""; // The button's label already says what it is.
+  button.append(picture, number);
 
   if (entries.length > 1) {
     const count = document.createElement("span");
@@ -2025,7 +2043,12 @@ function showDay(date, entries, opened = entries[0]) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "secondary";
-      button.textContent = `${entry.icon} ${entry.name}`;
+      // Round for a restaurant, square for home.
+      const drawing = document.createElement("img");
+      drawing.className = entry.atHome ? "drawing at-home" : "drawing";
+      drawing.src = getDrawing(entry.name, entry.atHome);
+      drawing.alt = "";
+      button.append(drawing, entry.name);
       // The same dish can be there twice, so say where you had it too.
       button.setAttribute("aria-label", `${entry.name}, ${entry.place}`);
       button.addEventListener("click", () => pick(entry));
