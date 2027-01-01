@@ -1,7 +1,7 @@
-# Food log: project brief
+# Supper Twice: project brief
 
 ## App
-A shared food log for couples. They log a restaurant dish, each rate it, save ones they both loved to a "make it at home" list, cook it, compare it to the original and see what they saved.
+Supper Twice is a shared food log for couples. They log a restaurant dish, each rate it, save ones they both loved to a "make it at home" list, cook it, compare it to the original and see what they saved.
 
 ## Users
 Me and my wife first, later other couples. Prices in CAD.
